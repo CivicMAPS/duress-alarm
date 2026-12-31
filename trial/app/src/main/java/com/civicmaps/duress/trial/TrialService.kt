@@ -29,8 +29,10 @@ class TrialService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val countdown = Countdown(
         { task, delay -> handler.postDelayed(task, delay) }, handler::removeCallbacks,
-    ) { onTrigger("15-second timer") }
+    ) { onTrigger("timer") }
     private lateinit var siren: Siren
+    private lateinit var quiet: VolumeGuard
+    private var lockedTest = false
     private lateinit var wakeLock: PowerManager.WakeLock
     private lateinit var volumeKeys: VolumeKeys
     private val locations by lazy { getSystemService(LocationManager::class.java) }
@@ -60,6 +62,8 @@ class TrialService : Service() {
         startForeground(RUNNING_ID, runningNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         // Only now: Android 17 ignores volume changes from the background without a foreground service.
         guard.restore()
+        quiet = VolumeGuard.of(this, "quiet-test")
+        quiet.restore()
         if (Settings.canDrawOverlays(this)) {
             button = SosButton(this) { onTrigger("sos-button") }.also { it.show() }
         } else {
@@ -78,6 +82,7 @@ class TrialService : Service() {
         instance = null
         if (siren.sounding) endAlarm("service stopped")
         handler.removeCallbacksAndMessages(null)
+        quiet.restore()
         if (wakeLock.isHeld) wakeLock.release()
         button?.hide()
         volumeKeys.disable()
@@ -144,6 +149,27 @@ class TrialService : Service() {
         if (wakeLock.isHeld) wakeLock.release()
         val volume = getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM)
         trialLog("alarm ended: $reason, alarm volume back to $volume")
+        if (lockedTest) finishLockedTest()
+    }
+
+    /** Siren from a low alarm volume, then a full-length alarm, then an update, with no one touching the phone. */
+    private fun beginLockedTest() {
+        lockedTest = true
+        quiet.lower()
+        val audio = getSystemService(AudioManager::class.java)
+        trialLog("locked test: started, alarm volume turned down to ${audio.getStreamVolume(AudioManager.STREAM_ALARM)}")
+        wakeLock.acquire(60_000)
+        countdown.start(30_000)
+    }
+
+    private fun finishLockedTest() {
+        lockedTest = false
+        quiet.restore()
+        wakeLock.acquire(60_000)
+        handler.postDelayed({
+            trialLog("locked test: updating")
+            Updater(applicationContext).installBundledUpdate()
+        }, 5_000)
     }
 
     private fun showOnLockScreen() {
@@ -269,6 +295,10 @@ class TrialService : Service() {
             val service = instance
             if (service == null) context.trialLog("trigger from $source ignored: service not running")
             else service.onTrigger(source)
+        }
+
+        fun startLockedTest() {
+            instance?.takeUnless { it.lockedTest || it.siren.sounding }?.beginLockedTest()
         }
 
         /** Gives the tester time to leave the app or lock the phone. */

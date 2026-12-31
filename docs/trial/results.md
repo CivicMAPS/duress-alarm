@@ -67,6 +67,21 @@ Taken from the app's log.
 
 Version 11 remembers that the service should be on. It restores it from a check every 10 seconds after an update request, and whenever the app is opened. It also logs location accuracy as it improves.
 
+## Round 4 (31/12/2026, version 11, then its version 12 update)
+
+Taken from the app's log.
+
+| What | Result |
+|---|---|
+| Version 11 updated itself to 12 | Took 6 s, with no tap logged. Force-stopped as before (`pkg removed`), and no update message |
+| Service restored on opening the app | **Works**: running 0.15 s after the app opened, without pressing Start |
+| Service restored by the timed check | **Not proven.** The app was opened 3 s after the update, 1.6 s before the check ran. The check did run in the new version |
+| Volume-down x3 | 2 out of 2, screen off. 10 out of 10 in the personal profile so far |
+| SOS button | 2 alarms |
+| Location | 300 m on both fixes. Every alarm was ended within 2 s, so still no evidence on whether it improves |
+
+Version 13 adds a locked test that runs the siren from a low alarm volume, a full-length alarm and an update with nobody touching the phone.
+
 ## What this changes in the real app
 
 - Holding SOS must tolerate a rolling thumb. Only leaving the button counts as a drag.

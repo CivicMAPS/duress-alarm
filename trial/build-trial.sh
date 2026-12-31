@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 # Raise FIRST by two for each new trial, so it installs over the last one's update.
-FIRST=11
+FIRST=13
 NEXT=$((FIRST + 1))
 OUT=build/duress-trial-v$FIRST.apk
 ASSET=app/src/main/assets/update.apk

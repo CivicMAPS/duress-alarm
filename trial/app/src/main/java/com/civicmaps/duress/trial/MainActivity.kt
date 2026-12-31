@@ -142,6 +142,11 @@ private fun TrialScreen(activity: Activity) {
             }
         }
         if (updater.available) {
+            item {
+                Button(onClick = { TrialService.startLockedTest() }, enabled = running) {
+                    Text("Locked test: lock the phone, leave it 3 minutes")
+                }
+            }
             item { Button(onClick = updater::installBundledUpdate) { Text("Install version ${versionName(context).toInt() + 1}") } }
         }
         item { Heading("Log") }
