@@ -52,13 +52,13 @@ export async function signOn(db: Database, limits: Limits, s: SignOn): Promise<{
   return { token, client, officer: officerFrom(account) };
 }
 
-async function checkedHash(next: string, last: string): Promise<string> {
+export async function checkedHash(next: string, last: string): Promise<string> {
   const message = passwordProblem(next) ?? (next === last ? 'Choose a password you have not just used.' : null);
   if (message) throw new Refusal(400, 'password_rule', { message });
   return hashPassword(next);
 }
 
-async function savePassword(q: Queryable, accountId: string, hash: string, actor: string): Promise<void> {
+export async function savePassword(q: Queryable, accountId: string, hash: string, actor: string): Promise<void> {
   await q.query('update accounts set password_hash = $2, temporary_until = null where id = $1', [accountId, hash]);
   await record(q, { actor, action: 'password_changed', subject: accountId });
 }

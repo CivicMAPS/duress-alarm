@@ -1,8 +1,10 @@
+import cookie from '@fastify/cookie';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from './config.ts';
 import type { Database } from './db.ts';
 import { Limits } from './limits.ts';
 import { Refusal } from './refusal.ts';
+import { adminSessionRoutes } from './routes/adminSession.ts';
 import { officerRoutes } from './routes/officer.ts';
 
 export async function buildApp(db: Database, config: Config): Promise<FastifyInstance> {
@@ -36,7 +38,13 @@ export async function buildApp(db: Database, config: Config): Promise<FastifyIns
       return reply.code(503).send({ ok: false });
     }
   });
+  await app.register(cookie);
+  // The browser says which site a change came from. Only our own page may make one.
+  app.addHook('onRequest', async (req) => {
+    if (req.routeOptions.url?.startsWith('/api/admin/') && req.method !== 'GET' && req.headers.origin !== config.publicUrl) throw new Refusal(403, 'wrong_origin');
+  });
   const limits = new Limits(db, config.secretKey);
   officerRoutes(app, db, limits);
+  adminSessionRoutes(app, db, limits, config);
   return app;
 }
