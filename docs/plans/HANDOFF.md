@@ -12,8 +12,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 | Task | State |
 |---|---|
-| 1 Project and trigger rules | Next |
-| 2 Log and permission checklist | To do |
+| 1 Project and trigger rules | Done, 10 tests |
+| 2 Log and permission checklist | Next |
 | 3 Service, SOS button, siren and location | To do |
 | 4 Volume-down x3 | To do |
 | 5 Self-update | To do |
