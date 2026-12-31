@@ -70,6 +70,12 @@ class LiveClient(
     val state: StateFlow<Connection> get() = connection
     val minAppVersion: StateFlow<String?> get() = lowest
 
+    /** The first report on this connection that the server has not answered. */
+    private var unansweredSince: Long? = null
+
+    /** Something changed during a try, so the next one does not wait. */
+    private var hurry = false
+
     /** Report now, or retry now if there is no connection. */
     fun checkNow() {
         nudges.trySend(Nudge.Check)
@@ -98,8 +104,9 @@ class LiveClient(
         while (true) {
             val ended = connect(session)
             if (ended != null) return store.clear(ended.first, ended.second)
-            if (connection.value is Connection.Live) connection.value = Connection.Reconnecting(clock())
-            withTimeoutOrNull(backoff.next()) { nudges.receive() }
+            if (connection.value is Connection.Live) connection.value = Connection.Reconnecting(unansweredSince ?: clock())
+            val wait = backoff.next()
+            if (!hurry) withTimeoutOrNull(wait) { nudges.receive() }
             @Suppress("ControlFlowWithEmptyBody")
             while (nudges.tryReceive().isSuccess) {} // One new try answers them all.
         }
@@ -107,12 +114,13 @@ class LiveClient(
 
     /** Returns when the connection is lost, or with the reason if the server ended the session. */
     private suspend fun connect(session: Session): Pair<EndReason, Long>? {
+        unansweredSince = null
+        hurry = false
         val events = Channel<Event>(Channel.UNLIMITED)
         val request = Request.Builder().url(url).header("Authorization", "Bearer ${session.token}").build()
         val socket = http.newWebSocket(request, Listener(events))
         try {
             var open = false
-            var unansweredSince: Long? = null
             var reportedAt = clock()
             fun report() {
                 socket.send(readiness())
@@ -129,10 +137,14 @@ class LiveClient(
                 }
                 when (event) {
                     null -> if (unansweredSince != null) return null else report()
-                    Nudge.Reconnect -> return null
-                    Nudge.Check -> if (open) report()
+                    Nudge.Reconnect -> {
+                        hurry = true
+                        return null
+                    }
+                    Nudge.Check -> if (open) report() else hurry = true
                     Event.Opened -> {
                         open = true
+                        hurry = false
                         report()
                     }
                     is Event.Lost -> return event.refusal?.let(::ending)

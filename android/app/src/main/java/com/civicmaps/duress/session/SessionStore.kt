@@ -39,7 +39,7 @@ data class Ended(val reason: EndReason, val at: Long, val lastName: String, val 
 
 /**
  * Who is signed on, encrypted with a key that never leaves the phone's secure hardware. If the file
- * or the key is lost, the officer signs on again.
+ * or the key is lost, the officer signs on again. The key can also be out of reach for a moment.
  */
 class SessionStore(private val file: File, private val key: () -> SecretKey = ::phoneKey) {
     @Serializable
@@ -58,8 +58,20 @@ class SessionStore(private val file: File, private val key: () -> SecretKey = ::
     @Volatile var owed = emptyList<String>()
         private set
 
+    /** There is a record of who is signed on, but it cannot be read now. */
+    @Volatile var unreadable = file.exists()
+        private set
+
     init {
-        val stored = runCatching { Json.decodeFromString<Stored>(decrypt(file.readBytes())) }.getOrDefault(Stored())
+        retry()
+    }
+
+    /** Reads the record again if it could not be read before. */
+    @Synchronized
+    fun retry() {
+        if (!unreadable) return
+        val stored = runCatching { Json.decodeFromString<Stored>(decrypt(file.readBytes())) }.getOrNull() ?: return
+        unreadable = false
         since = stored.since
         owed = stored.owed
         last.value = stored.ended
@@ -93,6 +105,7 @@ class SessionStore(private val file: File, private val key: () -> SecretKey = ::
             next.writeBytes(encrypt(Json.encodeToString(Stored(session, ended, at, owed))))
             check(next.renameTo(file))
         }.onFailure { file.delete() }
+        unreadable = false
         since = at
         this.owed = owed
         last.value = ended

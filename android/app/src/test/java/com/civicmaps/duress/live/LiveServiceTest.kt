@@ -1,5 +1,9 @@
 package com.civicmaps.duress.live
 
+import org.robolectric.shadows.ShadowNetwork
+import org.robolectric.shadows.ShadowPowerManager
+import android.os.SystemClock
+import android.net.ConnectivityManager
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
@@ -115,5 +119,39 @@ class LiveServiceTest {
             val words = "${n.extras.getString(Notification.EXTRA_TITLE)} ${n.extras.getString(Notification.EXTRA_TEXT)}"
             assertTrue(words, "SMITH" !in words && "4821" !in words)
         }
+    }
+
+    @Test
+    fun `the phone stays awake for the first tries after losing the server, and when a network appears`() {
+        val service = Robolectric.buildService(LiveService::class.java).create()
+        ShadowLooper.idleMainLooper()
+        val lock = ShadowPowerManager.getLatestWakeLock()
+        assertTrue("a lost connection", lock != null && lock.isHeld)
+        // The connection starts on another thread, which can renew the lock once.
+        repeat(3) { if (lock.isHeld) ShadowLooper.idleMainLooper(61, java.util.concurrent.TimeUnit.SECONDS) }
+        assertTrue("not for ever", !lock.isHeld)
+        val callbacks = shadowOf(app.getSystemService(ConnectivityManager::class.java)).networkCallbacks
+        callbacks.single().onAvailable(ShadowNetwork.newInstance(7))
+        assertTrue("a new network", lock.isHeld)
+        service.destroy()
+        assertTrue(!lock.isHeld)
+    }
+
+    @Test
+    fun `when Android refuses to restart the service, the app survives and the next check is set`() {
+        val service = Robolectric.buildService(LiveService::class.java)
+        shadowOf(service.get()).setThrowInStartForeground(IllegalStateException("not allowed"))
+        service.create().startCommand(0, 1)
+        assertNotNull(alarms.scheduledAlarms.firstOrNull())
+        assertTrue(shadowOf(service.get()).isStoppedBySelf)
+        service.destroy()
+    }
+
+    @Test
+    fun `the next check does not depend on the phone's clock being right`() {
+        LiveService.check(app)
+        val alarm = alarms.scheduledAlarms.single()
+        assertEquals(AlarmManager.ELAPSED_REALTIME_WAKEUP, alarm.type)
+        assertTrue(alarm.triggerAtMs - SystemClock.elapsedRealtime() in 1..15 * 60_000L)
     }
 }

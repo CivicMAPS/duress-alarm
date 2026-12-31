@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,9 @@ class MainActivity : ComponentActivity() {
     private var signingOn by mutableStateOf(false)
     private var askSignOff by mutableStateOf(false)
     private lateinit var setup: SetupModel
+
+    /** Goes up each time the officer comes back, when settings may have changed. */
+    private var returns by mutableIntStateOf(0)
     private var asked: Pair<SetupItem, String>? = null
 
     private val questions: ActivityResultLauncher<Array<String>> = registerForActivityResult(RequestMultiplePermissions()) { answers ->
@@ -108,7 +112,7 @@ class MainActivity : ComponentActivity() {
                 }
                 HomeScreen(
                     s, homeState(null, setup.checks, connection, now, lowest, BuildConfig.VERSION_NAME), connection, now,
-                    HomeActions(fix = { openSetup(); setup.begin() }, signOff = { askSignOff = false; duress.signOff() }, settings = { page = Page.Settings }),
+                    HomeActions(fix = { openSetup(); setup.begin() }, signOff = { askSignOff = false; duress.signOff() }, settings = { page = Page.Settings }, stay = { askSignOff = false }),
                     confirmSignOff = askSignOff,
                 )
             }
@@ -126,7 +130,10 @@ class MainActivity : ComponentActivity() {
         when {
             setup.finished -> SideEffect { page = Page.Home }
             step == null -> SetupListScreen(setup.checks, setup::begin, onBack = { page = Page.Home })
-            else -> SetupStepScreen(step, { turnOn(step) }, setup::later, setup::back)
+            else -> {
+                val tap = remember(step, returns) { (SetupChecks.ask(this, step) as? Ask.Page)?.tap ?: step.tap }
+                SetupStepScreen(step, { turnOn(step) }, setup::later, setup::back, tap)
+            }
         }
     }
 
@@ -140,6 +147,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         visible = true
+        returns++
         setup.returned(SetupChecks.read(this))
         LiveService.check(this)
     }

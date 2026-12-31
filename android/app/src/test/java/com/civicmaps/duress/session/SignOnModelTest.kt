@@ -134,4 +134,38 @@ class SignOnModelTest {
         val next = SignOnModel(store) { _, _, _, _ -> answer() }
         assertEquals(listOf("EXAMPLE", "4821"), listOf(next.code, next.login).map { it.text.toString() })
     }
+
+    private fun chooseNew() {
+        answer = { SignOnResult.NewPasswordNeeded }
+        model.signOn()
+        model.newPassword.setTextAndPlaceCursorAtEnd("four unrelated words")
+        model.newAgain.setTextAndPlaceCursorAtEnd("four unrelated words")
+    }
+
+    @Test
+    fun `a new password saved without a reply signs on at the next try`() {
+        chooseNew()
+        answer = { SignOnResult.NoConnection }
+        model.signOn()
+        answer = { if (asked.last()[2] == "four unrelated words") SignOnResult.Ok(session) else SignOnResult.WrongDetails }
+        model.signOn()
+        assertEquals(session, store.current.value)
+        assertEquals(listOf("EXAMPLE", "4821", "four unrelated words", null), asked.last())
+    }
+
+    @Test
+    fun `after going back, the officer is told the new password may already work`() {
+        chooseNew()
+        answer = { SignOnResult.ServerProblem }
+        model.signOn()
+        model.back()
+        model.password.setTextAndPlaceCursorAtEnd("temporary one")
+        answer = { SignOnResult.WrongDetails }
+        model.signOn()
+        assertTrue(model.problem, "new password may already be saved" in model.problem!!)
+        model.login.setTextAndPlaceCursorAtEnd("5000")
+        model.password.setTextAndPlaceCursorAtEnd("another officer")
+        model.signOn()
+        assertFalse("may already be saved" in model.problem!!)
+    }
 }

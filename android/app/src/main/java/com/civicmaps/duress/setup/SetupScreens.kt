@@ -43,7 +43,7 @@ fun SetupListScreen(checks: Map<SetupItem, Boolean>, onContinue: () -> Unit, onB
 }
 
 @Composable
-fun SetupStepScreen(item: SetupItem, onOpen: () -> Unit, onLater: () -> Unit, onBack: () -> Unit) = Screen {
+fun SetupStepScreen(item: SetupItem, onOpen: () -> Unit, onLater: () -> Unit, onBack: () -> Unit, tap: String = item.tap) = Screen {
     BackHandler(onBack = onBack)
     AppHeader(item.title, "Step ${item.ordinal + 1} of $COUNT", onBack)
     Body(end = {
@@ -56,7 +56,7 @@ fun SetupStepScreen(item: SetupItem, onOpen: () -> Unit, onLater: () -> Unit, on
         if (item != SetupItem.Battery) item.note?.let { Notice(StatusKind.Info, it) }
         InfoCard {
             Text("On the next screen", style = Civic.bodyBold, color = Tokens.Neutral900)
-            Text(item.tap, style = Civic.body, color = Tokens.Neutral900)
+            Text(tap, style = Civic.body, color = Tokens.Neutral900)
         }
         if (item == SetupItem.Battery) item.note?.let {
             InfoCard {

@@ -26,7 +26,7 @@ import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.Session
 import com.civicmaps.duress.setup.SetupItem
 
-class HomeActions(val fix: (List<SetupItem>) -> Unit, val signOff: () -> Unit, val settings: () -> Unit)
+class HomeActions(val fix: (List<SetupItem>) -> Unit, val signOff: () -> Unit, val settings: () -> Unit, val stay: () -> Unit = {})
 
 /** [now] uses the same clock as [connection]. */
 @Composable
@@ -55,11 +55,11 @@ fun HomeScreen(session: Session, state: HomeState, connection: Connection, now: 
             )
         }
     }
-    if (asking) BottomSheet({ asking = false }) {
+    if (asking) BottomSheet({ asking = false; actions.stay() }) {
         Text("Sign off?", style = Civic.title, color = Tokens.Neutral900)
         Text("This phone will not send or receive alarms until you sign on again.", style = Civic.body, color = Tokens.Neutral900)
         PrimaryButton("Sign off", { asking = false; actions.signOff() })
-        SecondaryButton("Stay signed on", { asking = false })
+        SecondaryButton("Stay signed on", { asking = false; actions.stay() })
     }
 }
 

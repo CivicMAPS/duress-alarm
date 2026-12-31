@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class PasswordModel(private val store: SessionStore, private val ask: suspend (token: String, old: String, new: String) -> PasswordResult) : ViewModel() {
@@ -20,6 +22,11 @@ class PasswordModel(private val store: SessionStore, private val ask: suspend (t
     var changed by mutableStateOf(false)
         private set
 
+    init {
+        // What one officer typed must not be there for the next.
+        viewModelScope.launch { store.current.map { it?.token }.distinctUntilChanged().collect { reset() } }
+    }
+
     fun save() {
         val token = store.current.value?.token
         if (busy || token == null) return
@@ -32,7 +39,9 @@ class PasswordModel(private val store: SessionStore, private val ask: suspend (t
         busy = true
         viewModelScope.launch {
             try {
-                when (val result = ask(token, old.text.toString(), next.text.toString())) {
+                val result = ask(token, old.text.toString(), next.text.toString())
+                if (store.current.value?.token != token) return@launch
+                when (result) {
                     PasswordResult.Changed -> {
                         reset()
                         changed = true

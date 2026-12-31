@@ -18,8 +18,9 @@ object Notices {
     const val PROBLEM = 2
     const val REMINDER = 3
     private const val ENDED = 4
+    const val UNSURE = 5
     private const val QUIET = "running"
-    private const val ATTENTION = "attention"
+    const val ATTENTION = "attention"
 
     fun channels(context: Context) = manager(context).createNotificationChannels(
         listOf(
@@ -45,6 +46,11 @@ object Notices {
     fun ended(context: Context, ended: Ended) {
         val (title, body) = endedText(ended.reason, ended.at)
         show(context, ENDED, build(context, ATTENTION, "Alarms are off. $title", body))
+    }
+
+    fun unreadable(context: Context) {
+        channels(context)
+        show(context, UNSURE, build(context, ATTENTION, "Open Duress to check you are signed on", "This phone could not read who is signed on, so alarms may be off."))
     }
 
     fun cancel(context: Context, id: Int) = manager(context).cancel(id)

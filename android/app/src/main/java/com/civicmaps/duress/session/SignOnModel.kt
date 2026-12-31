@@ -31,6 +31,11 @@ class SignOnModel(
     var choosing by mutableStateOf(false)
         private set
 
+    /** New passwords sent without a reply, any of which the server may have saved, and for whom. */
+    private val sent = mutableSetOf<String>()
+    private var sentFor: String? = null
+    private val officer get() = "${code.typed.trim()} ${login.typed.trim()}".uppercase()
+
     fun signOn() {
         if (busy) return
         val missing = if (choosing) listOf(newPassword, newAgain) else listOf(code, login, password)
@@ -43,7 +48,13 @@ class SignOnModel(
         busy = true
         viewModelScope.launch {
             try {
-                show(ask(code.typed, login.typed, password.typed, if (choosing) newPassword.typed else null))
+                val chosen = if (choosing) newPassword.typed else null
+                val result = ask(code.typed, login.typed, password.typed, chosen)
+                if (chosen != null && result in listOf(SignOnResult.NoConnection, SignOnResult.ServerProblem)) {
+                    sent += chosen
+                    sentFor = officer
+                }
+                show(if (result == SignOnResult.WrongDetails && chosen in sent) ask(code.typed, login.typed, chosen!!, null) else result)
             } finally {
                 busy = false
             }
@@ -60,6 +71,7 @@ class SignOnModel(
         when (result) {
             is SignOnResult.Ok -> {
                 store.save(result.session)
+                sentFor = null
                 choosing = false
                 forget()
             }
@@ -68,7 +80,8 @@ class SignOnModel(
             SignOnResult.WrongDetails -> {
                 choosing = false
                 forget()
-                problem = "Check the organisation code, number and password. If they are right, ask your administrator for a new password."
+                problem = if (sentFor == officer) "Your new password may already be saved. Try signing on with it. If that fails, ask your administrator for a new password."
+                else "Check the organisation code, number and password. If they are right, ask your administrator for a new password."
             }
             is SignOnResult.TooManyTries -> problem = "Too many tries. Try again in ${minutes(result.seconds)}."
             SignOnResult.NoConnection -> problem = "No connection to the server. This phone cannot send or receive alarms."
@@ -76,7 +89,10 @@ class SignOnModel(
         }
     }
 
-    private fun forget() = listOf(password, newPassword, newAgain).forEach { it.clearText() }
+    private fun forget() {
+        sent.clear()
+        listOf(password, newPassword, newAgain).forEach { it.clearText() }
+    }
 
     private val TextFieldState.typed get() = text.toString()
 }

@@ -5,6 +5,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 
 private const val EVERY = 15 * 60_000L
 private const val SHIFT = 12 * 3_600_000L
@@ -25,9 +26,11 @@ object Recheck {
     @SuppressLint("MissingPermission") // USE_EXACT_ALARM is declared, and checked below.
     fun schedule(context: Context, since: Long) {
         val alarms = context.getSystemService(AlarmManager::class.java)
-        val at = nextCheck(since, System.currentTimeMillis())
-        if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(context))
-        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(context))
+        // Time since the phone started, so that correcting its clock does not move the check.
+        val now = System.currentTimeMillis()
+        val at = SystemClock.elapsedRealtime() + nextCheck(since, now) - now
+        if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending(context))
+        else alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending(context))
     }
 
     fun cancel(context: Context) = context.getSystemService(AlarmManager::class.java).cancel(pending(context))

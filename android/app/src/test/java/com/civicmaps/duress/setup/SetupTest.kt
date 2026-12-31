@@ -1,5 +1,9 @@
 package com.civicmaps.duress.setup
 
+import com.civicmaps.duress.live.Notices
+import android.provider.Settings
+import android.location.LocationManager
+import android.app.NotificationManager
 import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
@@ -108,6 +112,30 @@ class SetupTest {
         for (item in SetupItem.entries) when (val ask = SetupChecks.ask(app, item)) {
             is Ask.Permissions -> assertTrue(item == SetupItem.Location || ask.names == listOf(POST_NOTIFICATIONS))
             is Ask.Page -> if (item != SetupItem.DoNotDisturb) assertEquals(app.packageName, ask.intent.data?.schemeSpecificPart)
+        }
+    }
+
+    private val locations = app.getSystemService(LocationManager::class.java)
+    private val notifications = app.getSystemService(NotificationManager::class.java)
+    private fun action(item: SetupItem) = (SetupChecks.ask(app, item) as Ask.Page).intent.action
+
+    @Test
+    fun `location switched off for the whole phone counts as off, and opens that switch`() {
+        shadowOf(app).grantPermissions(ACCESS_FINE_LOCATION, ACCESS_BACKGROUND_LOCATION)
+        shadowOf(locations).setLocationEnabled(false)
+        assertEquals(false, SetupChecks.read(app)[SetupItem.Location])
+        assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, action(SetupItem.Location))
+    }
+
+    @Test
+    fun `silenced alerts count as off, and open their own page`() {
+        shadowOf(app).grantPermissions(POST_NOTIFICATIONS)
+        Notices.channels(app)
+        assertEquals(true, SetupChecks.read(app)[SetupItem.Notifications])
+        for (level in listOf(NotificationManager.IMPORTANCE_NONE, NotificationManager.IMPORTANCE_LOW)) {
+            notifications.getNotificationChannel("attention").importance = level
+            assertEquals(false, SetupChecks.read(app)[SetupItem.Notifications])
+            assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, action(SetupItem.Notifications))
         }
     }
 }

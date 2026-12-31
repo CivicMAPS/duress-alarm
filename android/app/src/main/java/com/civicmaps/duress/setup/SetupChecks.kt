@@ -10,15 +10,18 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.location.LocationManager
 import android.net.Uri
 import android.os.PowerManager
 import android.os.UserManager
 import android.provider.Settings
+import com.civicmaps.duress.live.Notices
 
 /** How to turn an item on: an Android question, or a settings page. */
 sealed interface Ask {
     data class Permissions(val names: List<String>) : Ask
-    data class Page(val intent: Intent) : Ask
+    /** [tap] replaces the item's own instructions when the usual page is not the one needed. */
+    data class Page(val intent: Intent, val tap: String? = null) : Ask
 }
 
 enum class AfterAnswer { AskNext, Stay, OpenAppInfo }
@@ -30,9 +33,10 @@ object SetupChecks {
         val notifications = context.getSystemService(NotificationManager::class.java)
         return when (item) {
             SetupItem.Overlay -> Settings.canDrawOverlays(context)
-            SetupItem.Notifications -> notifications.areNotificationsEnabled()
+            SetupItem.Notifications -> notifications.areNotificationsEnabled() && !alertsSilenced(notifications)
             SetupItem.FullScreen -> notifications.canUseFullScreenIntent()
-            SetupItem.Location -> context.has(ACCESS_FINE_LOCATION) && context.has(ACCESS_BACKGROUND_LOCATION)
+            SetupItem.Location -> context.has(ACCESS_FINE_LOCATION) && context.has(ACCESS_BACKGROUND_LOCATION) &&
+                context.getSystemService(LocationManager::class.java).isLocationEnabled
             SetupItem.ExactAlarm -> context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
             SetupItem.DoNotDisturb -> notifications.isNotificationPolicyAccessGranted
             SetupItem.Battery -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
@@ -40,17 +44,30 @@ object SetupChecks {
         }
     }
 
+    /** Without a sound the officer misses "this phone is not ready". The channel is made at first sign-on. */
+    private fun alertsSilenced(notifications: NotificationManager) =
+        notifications.getNotificationChannel(Notices.ATTENTION).let { it != null && it.importance < NotificationManager.IMPORTANCE_DEFAULT }
+
     @SuppressLint("BatteryLife") // Allowed for apps whose main job breaks without it, and this app is not on Google Play.
     fun ask(context: Context, item: SetupItem): Ask = when (item) {
         SetupItem.Overlay -> page(context, Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
-        SetupItem.Notifications ->
+        SetupItem.Notifications -> when {
+            !context.has(POST_NOTIFICATIONS) -> Ask.Permissions(listOf(POST_NOTIFICATIONS))
+            context.getSystemService(NotificationManager::class.java).areNotificationsEnabled() -> Ask.Page(
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, Notices.ATTENTION),
+                "Turn the switch on, then choose Alert, not Silent.",
+            )
             // Granted but still off means the officer turned them off in settings, where Android does not ask again.
-            if (context.has(POST_NOTIFICATIONS)) Ask.Page(appInfo(context)) else Ask.Permissions(listOf(POST_NOTIFICATIONS))
+            else -> Ask.Page(appInfo(context))
+        }
         SetupItem.FullScreen -> page(context, Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
         // Android refuses "all the time" until precise location is allowed.
-        SetupItem.Location -> Ask.Permissions(
-            if (context.has(ACCESS_FINE_LOCATION)) listOf(ACCESS_BACKGROUND_LOCATION) else listOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION),
-        )
+        SetupItem.Location -> when {
+            !context.has(ACCESS_FINE_LOCATION) -> Ask.Permissions(listOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION))
+            !context.has(ACCESS_BACKGROUND_LOCATION) -> Ask.Permissions(listOf(ACCESS_BACKGROUND_LOCATION))
+            else -> Ask.Page(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), "Turn on Location for this phone.")
+        }
         SetupItem.ExactAlarm -> Ask.Page(appInfo(context))
         SetupItem.DoNotDisturb -> Ask.Page(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
         SetupItem.Battery -> page(context, Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)

@@ -14,13 +14,15 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 | Task | State |
 |---|---|
-| 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 96 server tests, 12 browser tests |
+| 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 100 server tests, 13 browser tests |
 | 8 AWS stack | Done, 12 tests. **Not deployed**: needs the owner's word and AWS access. About US$126 a month (`deploy/aws/README.md`) |
 | 9 Android app and design system | Done, 7 tests |
 | 10 Sign on and guided setup | Done, 45 tests in all |
-| 11 Stay connected, home and settings | Done, 94 app tests in all |
+| 11 Stay connected, home and settings | Done, 112 app tests in all |
 | 12 End-to-end proof | Done: `android/end-to-end.sh` runs the app's own code against a real server, and in CI. The phone test is written (`docs/testing/accounts-and-readiness.md`) and waits for a test server |
-| Final independent review, Codex review | Started |
+| Final independent review | Done on `53ae9d2`: nothing critical, 7 important and 8 smaller findings, all 15 fixed with tests. Reconnecting while asleep needs phone test step 15 to prove |
+| Codex review | Repeats on each push. Check PR #2 |
+| Cost of the test server | Asked the owner (31/12/2026): run it without spares, about US$79 a month, and keep spares for live only? Not answered yet |
 
 ## Phone trial progress
 

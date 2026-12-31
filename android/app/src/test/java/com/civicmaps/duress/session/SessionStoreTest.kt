@@ -88,4 +88,33 @@ class SessionStoreTest {
         assertEquals(emptyList<String>(), open().owed)
         assertEquals(EndReason.Replaced, open().ended.value?.reason)
     }
+
+    @Test
+    fun `a session that cannot be read for a moment comes back`() {
+        open().save(session)
+        var ready = false
+        val store = open { if (ready) key else throw KeyStoreException("not ready") }
+        assertNull(store.current.value)
+        assertEquals(true, store.unreadable)
+        store.retry()
+        assertEquals(true, store.unreadable)
+        ready = true
+        store.retry()
+        assertEquals(session, store.current.value)
+        assertFalse(store.unreadable)
+    }
+
+    @Test
+    fun `signing on replaces a session that cannot be read`() {
+        file.writeText("damaged")
+        val store = open()
+        assertEquals(true, store.unreadable)
+        store.save(session)
+        assertFalse(store.unreadable)
+        store.retry()
+        assertEquals(session, store.current.value)
+    }
+
+    @Test
+    fun `a new phone has nothing to read`() = assertFalse(open().unreadable)
 }

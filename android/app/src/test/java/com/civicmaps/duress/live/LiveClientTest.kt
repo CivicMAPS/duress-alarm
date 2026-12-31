@@ -221,4 +221,38 @@ class LiveClientTest {
         val some = Backoff()
         repeat(200) { some.reset(); assertTrue(some.next() in 1000..1200) }
     }
+
+    @Test
+    fun `a connection that dies without a word counts from the first report it did not answer`() {
+        accept()
+        start(reportMs = 300, answerMs = 1_000, retry = { Backoff(listOf(60_000)) })
+        waitFor { it is Connection.Live }
+        got.next()
+        answers = false
+        got.next()
+        val asked = System.currentTimeMillis()
+        val since = (waitFor { it is Connection.Reconnecting } as Connection.Reconnecting).since
+        assertTrue("${since - asked}", since - asked < 500)
+    }
+
+    @Test
+    fun `a network arriving during a try is used at once`() {
+        server.enqueue(MockResponse.Builder().code(500).headersDelay(2, TimeUnit.SECONDS).build())
+        accept()
+        start(retry = { Backoff(listOf(60_000)) })
+        server.takeRequest()
+        Thread.sleep(100)
+        client.networkChanged()
+        waitFor { it is Connection.Live }
+    }
+
+    @Test
+    fun `a check asked for during a failing try is not forgotten`() {
+        server.enqueue(MockResponse.Builder().code(500).headersDelay(500, TimeUnit.MILLISECONDS).build())
+        accept()
+        start(retry = { Backoff(listOf(60_000)) })
+        server.takeRequest()
+        client.checkNow()
+        waitFor { it is Connection.Live }
+    }
 }

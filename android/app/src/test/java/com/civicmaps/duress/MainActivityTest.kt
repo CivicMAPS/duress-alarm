@@ -1,5 +1,10 @@
 package com.civicmaps.duress
 
+import androidx.compose.ui.test.onAllNodesWithText
+import android.location.LocationManager
+import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
+import android.Manifest.permission.ACCESS_FINE_LOCATION
+import androidx.test.platform.app.InstrumentationRegistry
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
@@ -86,5 +91,30 @@ class MainActivityTest {
         compose.onNodeWithText("Open settings").performClick()
         val opened = generateSequence { shadowOf(app).nextStartedActivity }.mapNotNull { it.action }.last()
         assertEquals(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, opened)
+    }
+
+    @Test
+    fun `the reminder's sign off asks every time, and only then`() {
+        app.store.save(session)
+        open(MainActivity.SIGN_OFF)
+        compose.onNodeWithText("Stay signed on").performClick()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Sign off?").assertDoesNotExist()
+        val again = Intent(app, MainActivity::class.java).setAction(MainActivity.SIGN_OFF)
+        scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, again) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Sign off?").assertIsDisplayed()
+    }
+
+    @Test
+    fun `setup says to turn location on when the whole phone has it off`() {
+        shadowOf(app).grantPermissions(ACCESS_FINE_LOCATION, ACCESS_BACKGROUND_LOCATION)
+        shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(false)
+        app.store.save(session)
+        open()
+        compose.onNodeWithText("Fix now").performClick()
+        while (compose.onAllNodesWithText("Let colleagues find you").fetchSemanticsNodes().isEmpty()) compose.onNodeWithText("Do this later").performClick()
+        compose.onNodeWithText("Turn on Location for this phone.").assertExists()
     }
 }
