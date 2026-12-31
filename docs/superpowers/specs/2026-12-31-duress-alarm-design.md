@@ -266,6 +266,8 @@ PlateWatch's setup is suitable with these changes, because a missed alarm costs 
 | No push alerts | Google push (FCM), the standard way to wake a sleeping Android phone |
 | Shared by one app | Its own stack, database and keys, so work on either app cannot stop the other |
 
+This is the live setup. The test version runs one server and no standby, to save cost (owner, 31/12/2026).
+
 ## How it fits together
 
 - **App:** `minSdk` 36, `targetSdk` 37. Trigger detection, alarm state,

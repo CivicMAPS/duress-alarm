@@ -1,7 +1,8 @@
 /**
  * Duress Alarm on AWS, on its own: nothing is shared with PlateWatch. Follows PlateWatch's
  * deploy/aws/lib/stacks.ts, but with two servers and a standby database, because an alarm must
- * get through while one of either is being replaced.
+ * get through while one of either is being replaced. The test version has no spares, to save cost
+ * (owner, 31/12/2026). Everything else is the same, so that it tests what live will run.
  */
 import { fileURLToPath } from 'node:url';
 import * as cdk from 'aws-cdk-lib';
@@ -35,6 +36,7 @@ const PORT = 8787;
 export class DuressStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: DuressStackProps) {
     super(scope, id, props);
+    const spares = props.environment === 'live';
     cdk.Tags.of(this).add('Project', 'DuressAlarm');
     cdk.Tags.of(this).add('Environment', props.environment);
 
@@ -62,7 +64,7 @@ export class DuressStack extends cdk.Stack {
       maxAllocatedStorage: 50,
       storageEncrypted: true,
       publiclyAccessible: false,
-      multiAz: true,
+      multiAz: spares,
       backupRetention: cdk.Duration.days(7),
       deletionProtection: true,
       removalPolicy: cdk.RemovalPolicy.SNAPSHOT,
@@ -83,7 +85,7 @@ export class DuressStack extends cdk.Stack {
       cluster: new ecs.Cluster(this, 'Cluster', { vpc }),
       cpu: 512,
       memoryLimitMiB: 1024,
-      desiredCount: 2,
+      desiredCount: spares ? 2 : 1,
       minHealthyPercent: 100,
       maxHealthyPercent: 200,
       circuitBreaker: { rollback: true },
@@ -147,7 +149,7 @@ export class DuressStack extends cdk.Stack {
     add('ServerDown', 'NO HEALTHY SERVER. Phones cannot sign on or report.', {
       metric: healthy, threshold: 1, comparisonOperator: LESS_THAN_THRESHOLD, evaluationPeriods: 2, treatMissingData: BREACHING,
     });
-    add('OneServer', 'only one healthy server for 10 minutes. The service works but has no spare.', {
+    if (props.environment === 'live') add('OneServer', 'only one healthy server for 10 minutes. The service works but has no spare.', {
       metric: healthy, threshold: 2, comparisonOperator: LESS_THAN_THRESHOLD, evaluationPeriods: 10, treatMissingData: BREACHING,
     });
     add('ServerErrors', '5 or more server errors in 5 minutes. See the server log.', {
