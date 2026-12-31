@@ -5,10 +5,24 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 ## Position
 
 - Design approved by the owner on 31/12/2026: `docs/superpowers/specs/2026-12-31-duress-alarm-design.md`.
-- Screens: all 36 are drawn in `docs/design/index.html` and need the owner's approval.
-- Next plan: `docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`. It needs the owner's review before any code is written.
+- Screens: all 36 are drawn in `docs/design/index.html`, approved by the owner on 31/12/2026.
+- Next plan: `docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`. Approved 31/12/2026, built task by task in one session. See the table below.
 - Phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`. One short round is left.
-- Branch `claude/fervent-faraday-xv0iqv`, PR #1.
+- PR #1 (trial, design, screens, plan) merged on 31/12/2026. The real app is being built on the same branch name, `claude/fervent-faraday-xv0iqv`, in a new PR.
+
+## Accounts and readiness progress
+
+| Task | State |
+|---|---|
+| 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 100 server tests, 14 browser tests |
+| 8 AWS stack | Done, 12 tests. **Not deployed**: needs the owner's word and AWS access. About US$126 a month (`deploy/aws/README.md`) |
+| 9 Android app and design system | Done, 7 tests |
+| 10 Sign on and guided setup | Done, 45 tests in all |
+| 11 Stay connected, home and settings | Done, 112 app tests in all |
+| 12 End-to-end proof | Done: `android/end-to-end.sh` runs the app's own code against a real server, and in CI. The phone test is written (`docs/testing/accounts-and-readiness.md`) and waits for a test server |
+| Final independent review | Done on `53ae9d2`: nothing critical, 7 important and 8 smaller findings, all 15 fixed with tests. Reconnecting while asleep needs phone test step 15 to prove |
+| Codex review | Repeats on each push. Check PR #2 |
+| Cost of the test server | Asked the owner (31/12/2026): run it without spares, about US$79 a month, and keep spares for live only? Not answered yet |
 
 ## Phone trial progress
 
@@ -34,7 +48,6 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Waiting on the owner
 
-- Approve the screens and the accounts and readiness plan, and choose how it is carried out.
 - AWS access to deploy a test server. The plan can be built without it, but not tried on a phone.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.
@@ -42,6 +55,10 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Traps
 
+- A phone's timers stop while it sleeps, but it still answers the server's pings. The server counts an answered ping as hearing from the phone, or every phone would show "Not heard from" overnight.
+- A connection that has sent nothing keeps Node from closing, so `app.ts` closes those itself when stopping. It made one page test fail in CI.
+- `injectWS` test phones do not answer pings unless `_autoPong` is set.
+- The app has no server address until one exists: build with `-PdrillServer=https://…` (`android/app/build.gradle.kts`).
 - Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.
 - Builds signed with different keys cannot update each other. Until there is a release key, uninstall the old trial before installing a new build.
 - A self-update can force-stop the app (4 of 5 self-updates in the personal profile ended with no update message), so neither the sticky service restart nor `MY_PACKAGE_REPLACED` can be relied on. Exact alarms survive it. Opening the app and the alarm-based check both restore the service (each proven on its own).
@@ -52,6 +69,10 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - PlateWatch also uses volume-down x3 for Code 1 while on screen (`MainActivity.java`), so both apps may fire together. Untested.
 - The AWS organisation has refused restoring a database from a snapshot (PlateWatch, 21/12/2026). The server plan must prove that old positions do not return after a restore, so sort out that permission first.
 - Only `gh api` (REST) works, not `gh pr`.
+
+## Check the app
+
+In `android/`, with `ANDROID_HOME` set: `./gradlew testDrillDebugUnitTest lintDrillDebug assembleDrillDebug`, `./check-apk.sh <apk> <id>` and `./end-to-end.sh` (needs PostgreSQL and `npm ci` in `server/`). Pictures of every screen are written to `android/app/build/screens`.
 
 ## Build the trial
 

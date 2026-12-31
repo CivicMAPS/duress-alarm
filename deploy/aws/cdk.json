@@ -1,0 +1,4 @@
+{
+  "app": "node --no-warnings bin/duress.ts",
+  "context": { "region": "ap-southeast-2" }
+}
