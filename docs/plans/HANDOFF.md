@@ -14,11 +14,11 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 | Task | State |
 |---|---|
-| 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 94 server tests, 12 browser tests |
+| 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 96 server tests, 12 browser tests |
 | 8 AWS stack | Done, 12 tests. **Not deployed**: needs the owner's word and AWS access. About US$126 a month (`deploy/aws/README.md`) |
 | 9 Android app and design system | Done, 7 tests |
 | 10 Sign on and guided setup | Done, 45 tests in all |
-| 11 Stay connected, home and settings | Done, 89 app tests in all |
+| 11 Stay connected, home and settings | Done, 94 app tests in all |
 | 12 End-to-end proof | Done: `android/end-to-end.sh` runs the app's own code against a real server, and in CI. The phone test is written (`docs/testing/accounts-and-readiness.md`) and waits for a test server |
 | Final independent review, Codex review | Started |
 

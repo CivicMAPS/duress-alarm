@@ -66,4 +66,26 @@ class SessionStoreTest {
         open().run { save(session); clear(EndReason.Disabled, 1000); clear(EndReason.SignedOff, 2000) }
         assertEquals(EndReason.Disabled, open().ended.value?.reason)
     }
+
+    @Test
+    fun `a sign-off the server has not heard of outlives a restart and the next sign-on`() {
+        val second = session.copy(token = "second-token")
+        open().run { save(session); signOff(1000) }
+        assertEquals(listOf("secret-token"), open().owed)
+        assertEquals(EndReason.SignedOff, open().ended.value?.reason)
+        open().save(second)
+        open().signOff()
+        assertEquals(listOf("secret-token", "second-token"), open().owed)
+        open().told("secret-token")
+        assertEquals(listOf("second-token"), open().owed)
+        open().told("second-token")
+        assertEquals(emptyList<String>(), open().owed)
+    }
+
+    @Test
+    fun `the server ending a session owes it nothing`() {
+        open().run { save(session); clear(EndReason.Replaced); signOff() }
+        assertEquals(emptyList<String>(), open().owed)
+        assertEquals(EndReason.Replaced, open().ended.value?.reason)
+    }
 }

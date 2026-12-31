@@ -43,7 +43,7 @@ data class Ended(val reason: EndReason, val at: Long, val lastName: String, val 
  */
 class SessionStore(private val file: File, private val key: () -> SecretKey = ::phoneKey) {
     @Serializable
-    private class Stored(val session: Session? = null, val ended: Ended? = null, val since: Long = 0)
+    private class Stored(val session: Session? = null, val ended: Ended? = null, val since: Long = 0, val owed: List<String> = emptyList())
 
     private val signedOn = MutableStateFlow<Session?>(null)
     private val last = MutableStateFlow<Ended?>(null)
@@ -54,9 +54,14 @@ class SessionStore(private val file: File, private val key: () -> SecretKey = ::
     @Volatile var since = 0L
         private set
 
+    /** Tokens of sessions the officer signed off, that the server may not know of yet. */
+    @Volatile var owed = emptyList<String>()
+        private set
+
     init {
         val stored = runCatching { Json.decodeFromString<Stored>(decrypt(file.readBytes())) }.getOrDefault(Stored())
         since = stored.since
+        owed = stored.owed
         last.value = stored.ended
         signedOn.value = stored.session
     }
@@ -71,14 +76,25 @@ class SessionStore(private val file: File, private val key: () -> SecretKey = ::
         keep(null, Ended(reason, at, s.lastName, s.number, s.code), 0)
     }
 
-    private fun keep(session: Session?, ended: Ended?, at: Long) {
+    /** The officer signs off. The token is kept until the server is [told], in case it cannot be reached now. */
+    @Synchronized
+    fun signOff(at: Long = System.currentTimeMillis()) {
+        val s = signedOn.value ?: return
+        keep(null, Ended(EndReason.SignedOff, at, s.lastName, s.number, s.code), 0, owed + s.token)
+    }
+
+    @Synchronized
+    fun told(token: String) = keep(signedOn.value, last.value, since, owed - token)
+
+    private fun keep(session: Session?, ended: Ended?, at: Long, owed: List<String> = this.owed) {
         // An unwritable file must not leave the old session to come back after a restart.
         runCatching {
             val next = File(file.path + ".new")
-            next.writeBytes(encrypt(Json.encodeToString(Stored(session, ended, at))))
+            next.writeBytes(encrypt(Json.encodeToString(Stored(session, ended, at, owed))))
             check(next.renameTo(file))
         }.onFailure { file.delete() }
         since = at
+        this.owed = owed
         last.value = ended
         signedOn.value = session
     }

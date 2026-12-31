@@ -47,6 +47,11 @@
                 android:value="Keeps an officer's phone connected so that emergency alarms arrive" />
         </service>
 
+        <service
+            android:name=".session.SignOffJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".live.StartReceiver"
             android:exported="false">

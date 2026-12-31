@@ -5,7 +5,7 @@ import { createClient, type ClientDb } from '../src/clients.ts';
 import { testConfig } from '../src/config.ts';
 import type { Database } from '../src/db.ts';
 import { hashPassword } from '../src/passwords.ts';
-import { addAccount, freshDatabase } from './helpers.ts';
+import { addAccount, freshDatabase, resetDuring } from './helpers.ts';
 
 const PASSWORD = 'correct horse battery';
 let db: Database, alpha: ClientDb, bravo: ClientDb, app: FastifyInstance, hash: string;
@@ -128,6 +128,17 @@ test('changing the password keeps the officer signed on', async () => {
   expect((await call(token, 'GET', 'me')).statusCode).toBe(200);
   expect((await signOn({ login: '702', password: 'four plain words here' })).statusCode).toBe(200);
   expect((await alpha.pool.query("select 1 from audit where subject = $1 and action = 'password_changed'", [id])).rowCount).toBe(1);
+});
+
+test('a password reset beats a change already under way', async () => {
+  const id = await addAccount(alpha, { number: '710', passwordHash: hash });
+  const token = await tokenOf({ login: '710' });
+  const reset = await hashPassword('Temp2345Temp2345');
+  const r = await resetDuring(alpha, id, reset, () => call(token, 'POST', 'password', { password: PASSWORD, newPassword: 'a stolen phone picks this' }));
+  expect(r.statusCode).toBe(403);
+  const { rows } = await alpha.pool.query('select password_hash, temporary_until from accounts where id = $1', [id]);
+  expect(rows[0].password_hash).toBe(reset);
+  expect(rows[0].temporary_until).not.toBeNull();
 });
 
 test('a token works only for the client that issued it', async () => {

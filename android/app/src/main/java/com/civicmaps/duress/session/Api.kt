@@ -33,6 +33,9 @@ sealed interface PasswordResult {
     data object Failed : PasswordResult
 }
 
+/** The server's own words for a token it no longer accepts. */
+val SESSION_OVER = listOf("signed_off", "not_signed_on")
+
 /** Requests to the server. Never log a request or reply: they carry passwords and tokens. */
 class Api(private val base: HttpUrl, private val http: OkHttpClient, private val appVersion: String) {
     private class Reply(val code: Int, val body: JsonObject) {
@@ -66,7 +69,10 @@ class Api(private val base: HttpUrl, private val http: OkHttpClient, private val
 
     /** True when the server no longer accepts [token]. */
     suspend fun signOff(token: String): Boolean = try {
-        post("sign-off", emptyMap(), token).code in listOf(204, 401)
+        // A Wi-Fi sign-in page can also answer 401.
+        post("sign-off", emptyMap(), token).let { it.code == 204 || it.code == 401 && it.error in SESSION_OVER }
+    } catch (_: RuntimeException) {
+        false
     } catch (_: IOException) {
         false
     }

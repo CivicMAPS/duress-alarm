@@ -6,7 +6,7 @@ import { testConfig } from '../src/config.ts';
 import type { Database } from '../src/db.ts';
 import { hashPassword } from '../src/passwords.ts';
 import { codeFrom, cookieOf, ORIGIN, post, signInNew } from './adminHelpers.ts';
-import { addAccount, freshDatabase } from './helpers.ts';
+import { addAccount, freshDatabase, resetDuring } from './helpers.ts';
 
 const PASSWORD = 'correct horse battery';
 let db: Database, alpha: ClientDb, app: FastifyInstance, hash: string, n = 0;
@@ -139,4 +139,19 @@ test('an officer token cannot open the administrator page', async () => {
 test('an encoded address does not get round the origin check', async () => {
   const r = await app.inject({ method: 'POST', url: '/api/%61dmin/sign-in', headers: { origin: 'https://evil.test' }, payload: { code: 'ALPHA', email: 'x@example.gov.au', password: 'x' } });
   expect(r.statusCode).toBe(403);
+});
+
+test('a password reset beats a sign-in already under way', async () => {
+  const email = 'overlap@example.gov.au';
+  const id = await addAccount(alpha, { role: 'administrator', email, passwordHash: await hashPassword('Temp2345Temp2345'), temporaryUntil: new Date(Date.now() + 3_600_000) });
+  const start = () => post(app, 'sign-in', { code: 'ALPHA', email, password: 'Temp2345Temp2345' });
+  const { challenge } = (await start()).json();
+  const second = await hashPassword('Temp6789Temp6789');
+  const chosen = await resetDuring(alpha, id, second, () => post(app, 'new-password', { challenge, newPassword: 'chosen with the old one' }));
+  expect([chosen.statusCode, chosen.json()]).toEqual([401, { error: 'start_again' }]);
+  expect((await alpha.pool.query('select password_hash from accounts where id = $1', [id])).rows[0].password_hash).toBe(second);
+
+  await alpha.pool.query('update accounts set password_hash = $2 where id = $1', [id, await hashPassword('Temp2345Temp2345')]);
+  const begun = await resetDuring(alpha, id, second, start);
+  expect([begun.statusCode, begun.json()]).toEqual([401, { error: 'wrong_details' }]);
 });

@@ -77,8 +77,10 @@ class ApiTest {
         assertEquals("Bearer t0ken", server.takeRequest().headers["Authorization"])
         reply(401, """{"error":"not_signed_on"}""")
         assertTrue("already ended", runBlocking { api.signOff("t0ken") })
-        reply(500)
-        assertFalse(runBlocking { api.signOff("t0ken") })
+        for ((code, body) in listOf(500 to "", 401 to "<html>Sign in to this Wi-Fi</html>")) {
+            reply(code, body)
+            assertFalse("$code", runBlocking { api.signOff("t0ken") })
+        }
     }
 
     @Test

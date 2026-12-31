@@ -46,7 +46,7 @@ export async function signOn(db: Database, limits: Limits, s: SignOn): Promise<{
     // Sign-ons to one account take turns here. Whatever changed while the password was checked wins.
     const now = (await c.query<AccountRow>('select * from accounts where id = $1 for update', [account.id])).rows[0]!;
     if (now.disabled_at || now.password_hash !== account.password_hash) throw new Refusal(401, 'wrong_details');
-    if (newHash) await savePassword(c, account.id, newHash, account.officer_number);
+    if (newHash) await savePassword(c, account, newHash, account.officer_number);
     await endSessions(c, account.id, 'replaced');
     await c.query("insert into sessions (account_id, role, token_hash) values ($1, 'officer', $2)", [account.id, hash]);
   });
@@ -59,9 +59,14 @@ export async function checkedHash(next: string, last: string): Promise<string> {
   return hashPassword(next);
 }
 
-export async function savePassword(q: Queryable, accountId: string, hash: string, actor: string): Promise<void> {
-  await q.query('update accounts set password_hash = $2, temporary_until = null where id = $1', [accountId, hash]);
-  await record(q, { actor, action: 'password_changed', subject: accountId });
+/**
+ * Replace the password that was checked, `was`. False if it is no longer the account's password: a
+ * reset that happened meanwhile must win, or its temporary password would not work.
+ */
+export async function savePassword(q: Queryable, was: { id: string; password_hash: string }, hash: string, actor: string): Promise<boolean> {
+  const saved = await q.query('update accounts set password_hash = $3, temporary_until = null where id = $1 and password_hash = $2 and disabled_at is null', [was.id, was.password_hash, hash]);
+  if (saved.rowCount) await record(q, { actor, action: 'password_changed', subject: was.id });
+  return !!saved.rowCount;
 }
 
 /** End every open session of an account, and tell its phones. */
@@ -98,13 +103,15 @@ export async function signOff(db: Database, req: FastifyRequest): Promise<void> 
 
 export async function changePassword(s: OfficerSession, limits: Limits, address: string, password: string, next: string): Promise<void> {
   await limits.check(address, s.officer.id);
-  const { rows } = await s.db.pool.query<{ password_hash: string }>('select password_hash from accounts where id = $1', [s.officer.id]);
-  if (!(await verifyOrBurn(password, rows[0]?.password_hash))) {
+  const was = (await s.db.pool.query<{ id: string; password_hash: string }>('select id, password_hash from accounts where id = $1', [s.officer.id])).rows[0]!;
+  if (!(await verifyOrBurn(password, was.password_hash))) {
     await limits.failed(address, s.officer.id);
     throw new Refusal(403, 'wrong_details');
   }
   const hash = await checkedHash(next, password);
-  await tx(s.db.pool, (c) => savePassword(c, s.officer.id, hash, s.officer.number));
+  await tx(s.db.pool, async (c) => {
+    if (!(await savePassword(c, was, hash, s.officer.number))) throw new Refusal(403, 'wrong_details');
+  });
 }
 
 export async function minAppVersion(c: ClientDb): Promise<string> {

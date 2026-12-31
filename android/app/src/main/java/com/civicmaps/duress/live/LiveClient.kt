@@ -3,6 +3,7 @@
 package com.civicmaps.duress.live
 
 import com.civicmaps.duress.session.EndReason
+import com.civicmaps.duress.session.SESSION_OVER
 import com.civicmaps.duress.session.Session
 import com.civicmaps.duress.session.SessionStore
 import com.civicmaps.duress.setup.SetupItem
@@ -177,7 +178,7 @@ class LiveClient(
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             // A Wi-Fi sign-in page can also answer 401. Only the server's own words end a session.
             val said = if (response?.code == 401) runCatching { response.body.string() }.getOrNull()?.let(::parse) else null
-            post(Event.Lost(said?.takeIf { it.text("error") in listOf("signed_off", "not_signed_on") }))
+            post(Event.Lost(said?.takeIf { it.text("error") in SESSION_OVER }))
         }
         private fun post(event: Event) {
             events.trySend(event)

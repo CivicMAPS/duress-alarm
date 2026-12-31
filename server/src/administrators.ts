@@ -50,7 +50,11 @@ export class AdminSignIn {
     }
     const { token, hash } = issueToken(client.client.id);
     await client.pool.query('delete from challenges where expires_at < now()');
-    await client.pool.query("insert into challenges (account_id, token_hash, expires_at) values ($1, $2, now() + interval '5 minutes')", [account.id, hash]);
+    // A reset during the check above has already ended every attempt, so it must not be followed by a new one.
+    const begun = await client.pool.query(
+      `with still as (select id from accounts where id = $1 and password_hash = $3 for update)
+       insert into challenges (account_id, token_hash, expires_at) select id, $2, now() + interval '5 minutes' from still`, [account.id, hash, account.password_hash]);
+    if (!begun.rowCount) throw new Refusal(401, 'wrong_details');
     return { challenge: token, next: nextStep(account) };
   }
 
@@ -74,7 +78,9 @@ export class AdminSignIn {
     // The old password is not at hand here, so compare the new one with its hash.
     const same = await verifyOrBurn(next, row.password_hash);
     const hash = await checkedHash(next, same ? next : '');
-    await tx(client.pool, (c) => savePassword(c, row.id, hash, nameOf(row)));
+    await tx(client.pool, async (c) => {
+      if (!(await savePassword(c, row, hash, nameOf(row)))) throw new Refusal(401, 'start_again');
+    });
     return { next: row.totp_secret ? 'code' : 'enrol' };
   }
 

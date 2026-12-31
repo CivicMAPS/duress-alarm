@@ -39,3 +39,22 @@ export async function addAccount(c: ClientDb, a: NewAccount): Promise<string> {
   );
   return rows[0]!.id;
 }
+
+/** Reset a password as an administrator would, at the worst moment: while `act` is still checking the old one. */
+export async function resetDuring<T>(c: ClientDb, accountId: string, passwordHash: string, act: () => Promise<T>): Promise<T> {
+  const other = await c.pool.connect();
+  try {
+    await other.query('begin');
+    await other.query("update accounts set password_hash = $2, temporary_until = now() + interval '1 hour' where id = $1", [accountId, passwordHash]);
+    let answered = false;
+    const result = act().finally(() => { answered = true; });
+    const pid = (await other.query('select pg_backend_pid() as pid')).rows[0].pid;
+    // Not on `other`: inside a transaction this view does not change.
+    const blocked = async () => (await c.pool.query('select 1 from pg_stat_activity where $1 = any(pg_blocking_pids(pid))', [pid])).rowCount;
+    while (!answered && !(await blocked())) await new Promise((r) => setTimeout(r, 10));
+    await other.query('commit');
+    return await result;
+  } finally {
+    other.release();
+  }
+}
