@@ -1,0 +1,269 @@
+# Field officer duress alarm: design
+
+Status: draft, awaiting approval. Items marked **(my call)** were chosen by the
+author, not requested, and are open to change.
+
+## Why
+
+An officer in trouble needs to summon colleagues from any screen, without
+drawing attention, and know who is coming and when. Colleagues need to notice
+the alarm immediately and reach the officer by the fastest route. Nobody should
+be tracked at any other time.
+
+## Goals
+
+- Raise an alarm in under two seconds from almost any screen.
+- Make it very hard for a signed-on colleague to miss an alarm.
+- Show live positions, routes and arrival times only while an alarm is active.
+- Delete all location data when the alarm ends.
+- Install on a Samsung S26 Ultra (Android 17) and update itself over the air.
+
+## Not in this version
+
+- Replacing radios or emergency calls. Alerts need a data signal at both ends.
+- iPhone, tablets, or phones older than Android 16.
+- Installing inside Secure Folder or a work profile.
+- Voice, video, chat, or spoken turn-by-turn directions.
+
+## What would make this a failure
+
+- An alarm that looks sent but was not.
+- A siren that gives away the officer in trouble.
+- A phone that silently stops being able to receive alarms.
+- Any location kept after an alarm, or collected outside one.
+
+## Who uses it
+
+- **Officer:** can raise, receive and respond to alarms.
+- **Administrator (my call):** uses a small web page to create and disable
+  accounts, see which phones are ready, and close an abandoned alarm.
+  There is no self-registration.
+
+## Signing on
+
+- Officers sign on with an account an administrator created. It holds their
+  last name and officer number.
+- **Signed on means active (my call).** Only signed-on phones show the SOS
+  button and receive alarms. Officers sign off at the end of a shift.
+- Sign-on survives a restart once the phone has been unlocked. After 12 hours
+  the app reminds the officer that they are still signed on; it never signs
+  them off by itself (my call).
+- An officer cannot sign off during their own alarm.
+
+## Guided setup and readiness
+
+First sign-on walks through each permission, explains why it is needed, and
+checks it. The home screen then shows **Ready** or **Not ready**, with the fix.
+The app rechecks when opened and regularly in the background, notifies the
+officer if something is switched off, and shows the status to administrators.
+
+| Needed for | Android permission or setting |
+|---|---|
+| Floating button, flashing banner | Appear on top |
+| Volume-down x3 | Accessibility service |
+| Position during an alarm | Precise location, "Allow all the time" |
+| Alerts and full-screen alarm | Notifications, full-screen notifications |
+| Siren while in the background | Exact alarms, Do Not Disturb access |
+| Staying alive | Unrestricted battery use, Samsung "never sleeping" list |
+| Updates | Install unknown apps, for this app |
+
+Android may require "Allow restricted settings" before a directly installed app
+can use some of these. Setup must cover that step.
+
+"Allow all the time" location is needed because an alarm can start while another
+app is open. The app still reads location only during an alarm.
+
+## Raising an alarm
+
+1. **Floating SOS button:** press and hold for one second (my call). It can be
+   dragged to any edge. A tap does nothing except show "Hold for SOS".
+2. **Volume-down x3:** three separate presses within 1.5 seconds. Holding the
+   key does not count. Volume still changes normally.
+
+There is no countdown. Quick volume presses are common, so false alarms are
+likely; the timing will be tuned during the pilot.
+
+The alarm is sent immediately and never waits for a location fix. If there is no
+fix yet, colleagues see "Locating" and the pin appears as soon as one exists.
+
+### On the officer's own phone
+
+It stays silent, with no siren or flashing:
+
+- Two short pulses: alarm received by the server.
+- One long buzz, repeated: not sent yet, still retrying. The app never shows
+  "sent" until the server confirms it.
+- Strong single pulse and a pop-up for each responder: "SMITH 4821 responding,
+  6 min".
+- Opening the app shows each responder's live pin, name, number and ETA.
+
+A second trigger during an active alarm does nothing.
+
+### Cancelling
+
+Only the activating officer can cancel, by choosing **Threat resolved**,
+**False alarm** or **Activated in error**. The phone asks for fingerprint or
+screen lock first, so someone who grabs it cannot cancel (my call).
+Administrators can close an alarm if the officer's phone is lost or destroyed;
+this is recorded as "Closed by administrator" (my call).
+
+## Receiving an alarm
+
+Every other signed-on phone gets, at once:
+
+- a siren at full alarm volume, even in silent mode or Do Not Disturb;
+- repeating burst vibration;
+- a flashing red banner over any app, or full screen if locked. It flashes at
+  no more than 2 Hz to avoid triggering seizures (my call).
+
+These continue until the officer taps **Acknowledge** or the alarm ends. The
+original volume is then restored. If a phone was offline and reconnects during
+an active alarm, it alarms then.
+
+Opening the alarm shows a Google map with:
+
+- the officer's live pin, tagged with last name and number;
+- how old the position is, for example "8 s ago", turning amber after 30 s;
+- the **Acknowledge** button.
+
+Acknowledging means "I am responding" (my call). After it:
+
+- siren, vibration and flashing stop on that phone only;
+- the live pin and tag stay, with the fastest route and ETA;
+- the responder's position is shared with the activating officer;
+- responders' phones show a quiet notice for each additional responder.
+
+The app can go to the background; an ongoing notification leads back to the map.
+When the alarm ends, everyone sees who ended it and why, and the map clears.
+Several alarms can be active at once, listed newest first (my call).
+
+## Location and records
+
+- No location is read, sent or shown without an active alarm.
+- During an alarm the server keeps only the **latest** position per person, each
+  overwriting the last. No trail ever exists.
+- Only the activating officer sees responders' positions. All signed-on
+  officers see the activating officer's.
+- When an alarm ends the server deletes its positions, routes and ETAs, and
+  phones clear theirs. A scheduled sweep catches anything missed.
+- Coordinates must never appear in logs, crash reports, push messages or
+  backups.
+- Kept: who raised it, start and end times, reason, who acknowledged and when.
+  Kept for 12 months (my call; your records policy takes precedence).
+- Google receives coordinates to calculate routes, under its own terms.
+
+## Approaches considered
+
+**Where it is installed**
+
+| Option | Trade-off |
+|---|---|
+| **Personal profile: chosen** | All features work and alarms arrive while work apps are paused. Permissions need guided setup. |
+| Work profile | Central updates, but the volume trigger is reported not to work, and nothing arrives while the profile is paused. |
+| Fully managed phones | Most control, but removes the personal profile and requires re-enrolment. |
+
+The owner's other app, PlateWatch, already installs and updates in the personal
+profile and Secure Folder, so installation is treated as settled. Background
+alerts, the volume trigger and the siren still need proving for this app.
+
+**How it is built (my call)**
+
+| Option | Trade-off |
+|---|---|
+| **Native Android (Kotlin, Compose): chosen** | Direct control of the overlay, volume keys, siren and background services, where the risk lies. |
+| Cross-platform (Expo, Flutter) | Eases a later iPhone version, but every critical part would be native code anyway. |
+
+**What runs behind it (my call)**
+
+| Option | Trade-off |
+|---|---|
+| **Google Firebase: chosen** | Sign-on, push and live data in one managed service. |
+| Own server | More control over hosting, but Android push still goes through Google, and someone must run it around the clock. |
+
+## How it fits together
+
+- **App:** `minSdk` 36, `targetSdk` 37. Trigger detection, alarm state,
+  alerting, location sharing, map, readiness and updating are separate units,
+  so the logic is testable without a phone.
+- **Firebase Authentication:** accounts; administrators carry a custom claim.
+- **Realtime Database:** officers, alarms, acknowledgements, live positions.
+  Security rules enforce the visibility above. Automatic backups must exclude
+  live positions or remain off.
+- **Cloud Functions:** the only writer of alarm state. Raise, acknowledge,
+  cancel, send push, calculate ETAs, delete locations, manage accounts. Raise
+  carries a client-generated ID so retries cannot create duplicates.
+- **Google Maps SDK** draws the map. The **Routes API** is called only from the
+  server, so its key is never in the app. ETAs refresh at most every 30 seconds
+  per responder to limit cost.
+- **Firebase Hosting:** the administrator page.
+
+Positions update about every 3 seconds during an alarm.
+
+### Two delivery paths
+
+A high-priority push message can be delayed or downgraded. While signed on, the
+app therefore also keeps a live database connection in a foreground service.
+Whichever path arrives first raises the alarm; the alarm ID prevents doubles.
+
+### Android 17 rules that must be met
+
+- **Siren:** apps targeting Android 17 have background audio silenced *without
+  an error* unless a suitable foreground service is running. Services started by
+  a push message do not normally qualify. The exemption is to hold exact-alarm
+  permission and play with `USAGE_ALARM`, with a foreground service running.
+  Both are mandatory. Test with
+  `adb shell cmd audio set-enable-hardening` and check for `AudioHardening` log
+  entries.
+- **Location:** a location service started in the background fails unless
+  background location is granted.
+- **Volume trigger:** Advanced Protection mode blocks accessibility services
+  from apps like this one. Readiness must detect that the service is off.
+
+## Over-the-air updates
+
+1. A version tag in GitHub builds, tests and signs the APK.
+2. The APK, its version and its checksum go to Firebase Storage, readable only
+   by signed-on officers.
+3. The app checks at sign-on and every six hours, verifies the checksum, and
+   installs. It never installs during an active alarm.
+4. Android permits an app to update itself without a tap when conditions are
+   met. If Android asks anyway, the officer gets a one-tap prompt.
+5. The app restarts its service after updating.
+
+An administrator can set a minimum version; older phones show **Not ready**.
+The signing key lives in GitHub's encrypted secrets with an offline backup.
+**Losing it means every phone must be reinstalled by hand.** It must never be
+committed.
+
+## Testing
+
+- Automated: trigger timing, alarm states, retries, duplicates, cancellation,
+  deletion of locations, security rules, and update checks.
+- On real S26 Ultras: siren, vibration, overlay, volume keys, locked and
+  screen-off behaviour, overnight idle, restart, and updating. The development
+  environment has no phone emulator.
+- A separate test copy of the app and server, clearly labelled, keeps drills
+  away from live alarms.
+
+## Build order
+
+1. **Phone trial (throwaway):** proves the floating button, volume-down x3 with
+   the screen on, locked and off, the background siren, and self-update on one
+   S26 Ultra. If the volume trigger fails with the screen off, that limit is
+   documented and alternatives are discussed before continuing.
+2. Sign-on, administrator page, guided setup and readiness.
+3. Raise, receive, acknowledge and cancel.
+4. Live map, routes, ETAs and location deletion.
+5. Over-the-air updates and release signing.
+6. Pilot with a small group, then tune trigger timing.
+
+## Needed from the owner
+
+- A Firebase project on the pay-as-you-go plan, and its server region.
+- A Google Maps billing account.
+- At least two S26 Ultras for testing.
+- Confirmation that policy allows the app's accessibility and location
+  permissions in the personal profile.
+
+Developer verification for directly installed apps is due to expand globally in
+2027. The owner should register as a verified developer before rollout.
