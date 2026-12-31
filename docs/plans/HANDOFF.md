@@ -18,8 +18,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | 8 AWS stack | Done, 12 tests. **Not deployed**: needs the owner's word and AWS access. About US$126 a month (`deploy/aws/README.md`) |
 | 9 Android app and design system | Done, 7 tests |
 | 10 Sign on and guided setup | Done, 45 tests in all |
-| 11 Stay connected, home and settings | Started |
-| 12 End-to-end proof | Not started |
+| 11 Stay connected, home and settings | Done, 89 app tests in all |
+| 12 End-to-end proof | Started |
 
 ## Phone trial progress
 

@@ -43,36 +43,42 @@ data class Ended(val reason: EndReason, val at: Long, val lastName: String, val 
  */
 class SessionStore(private val file: File, private val key: () -> SecretKey = ::phoneKey) {
     @Serializable
-    private class Stored(val session: Session? = null, val ended: Ended? = null)
+    private class Stored(val session: Session? = null, val ended: Ended? = null, val since: Long = 0)
 
     private val signedOn = MutableStateFlow<Session?>(null)
     private val last = MutableStateFlow<Ended?>(null)
     val current: StateFlow<Session?> get() = signedOn
     val ended: StateFlow<Ended?> get() = last
 
+    /** When this officer signed on. */
+    @Volatile var since = 0L
+        private set
+
     init {
         val stored = runCatching { Json.decodeFromString<Stored>(decrypt(file.readBytes())) }.getOrDefault(Stored())
+        since = stored.since
         last.value = stored.ended
         signedOn.value = stored.session
     }
 
     @Synchronized
-    fun save(session: Session) = keep(session, null)
+    fun save(session: Session, at: Long = System.currentTimeMillis()) = keep(session, null, at)
 
     /** Does nothing when already signed off, so the first reason stands. */
     @Synchronized
     fun clear(reason: EndReason, at: Long = System.currentTimeMillis()) {
         val s = signedOn.value ?: return
-        keep(null, Ended(reason, at, s.lastName, s.number, s.code))
+        keep(null, Ended(reason, at, s.lastName, s.number, s.code), 0)
     }
 
-    private fun keep(session: Session?, ended: Ended?) {
+    private fun keep(session: Session?, ended: Ended?, at: Long) {
         // An unwritable file must not leave the old session to come back after a restart.
         runCatching {
             val next = File(file.path + ".new")
-            next.writeBytes(encrypt(Json.encodeToString(Stored(session, ended))))
+            next.writeBytes(encrypt(Json.encodeToString(Stored(session, ended, at))))
             check(next.renameTo(file))
         }.onFailure { file.delete() }
+        since = at
         last.value = ended
         signedOn.value = session
     }

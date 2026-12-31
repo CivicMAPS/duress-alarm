@@ -26,6 +26,7 @@ private fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, f
     TextStyle(fontFamily = family, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
 
 object Civic {
+    val display = text(32, 40, FontWeight.Bold)
     val title = text(24, 30, FontWeight.Bold)
     val heading = text(18, 23, FontWeight.Bold)
     val body = text(16, 23)

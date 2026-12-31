@@ -48,8 +48,6 @@ android {
     lint {
         warningsAsErrors = true
         disable += listOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
-        // Until the home and setup screens use every icon.
-        disable += "UnusedResources"
     }
 }
 

@@ -13,7 +13,7 @@ export async function notify(q: Queryable, notice: Notice): Promise<void> {
   await q.query('select pg_notify($1, $2)', [CHANNEL, JSON.stringify(notice)]);
 }
 
-interface Phone { socket: WebSocket; session: OfficerSession; missed: number }
+interface Phone { socket: WebSocket; session: OfficerSession; missed: number; savedAt: number }
 
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
@@ -43,7 +43,7 @@ export class Live {
   }
 
   async attach(socket: WebSocket, session: OfficerSession): Promise<void> {
-    const phone: Phone = { socket, session, missed: 0 };
+    const phone: Phone = { socket, session, missed: 0, savedAt: 0 };
     const mine = this.#phones.get(session.sessionId) ?? new Set();
     this.#phones.set(session.sessionId, mine.add(phone));
     socket.on('error', () => undefined);
@@ -51,7 +51,10 @@ export class Live {
       mine.delete(phone);
       if (!mine.size && this.#phones.get(session.sessionId) === mine) this.#phones.delete(session.sessionId);
     });
-    socket.on('pong', () => { phone.missed = 0; });
+    socket.on('pong', () => {
+      phone.missed = 0;
+      this.#quietly(this.#answered(phone));
+    });
     socket.on('message', (data) => {
       phone.missed = 0;
       this.#receive(phone, String(data)).catch((e: Error) => {
@@ -78,6 +81,16 @@ export class Live {
     const at = await saveReadiness(phone.session.db, phone.session.sessionId, setup, m.appVersion);
     if (at) this.#send(phone, { type: 'heard', at: at.toISOString() });
     else await this.#recheck(phone.session.sessionId);
+  }
+
+  /**
+   * A phone's own report timer stops while it sleeps, but it still answers pings. That is hearing
+   * from it, so it must not show as "Not heard from". Saved every second ping, not every one.
+   */
+  async #answered(phone: Phone): Promise<void> {
+    if (Date.now() - phone.savedAt < 1.5 * this.#config.pingMs) return;
+    phone.savedAt = Date.now();
+    await phone.session.db.pool.query('update readiness set heard_at = now() where session_id = $1', [phone.session.sessionId]);
   }
 
   /** Disconnect a session's phones if it has ended, saying why. */

@@ -36,7 +36,8 @@ async function connect(token: string, app = one): Promise<Phone> {
   let close!: (code: number) => void;
   const closed = new Promise<number>((r) => { close = r; });
   const ws = await app.injectWS('/api/officer/live', { headers: { authorization: `Bearer ${token}` } } as never, {
-    onInit: (s) => { s.on('message', (m) => got.push(JSON.parse(String(m)))); s.on('close', close); },
+    // Real phones answer pings; injectWS leaves that off.
+    onInit: (s) => { (s as any)._autoPong = true; s.on('message', (m) => got.push(JSON.parse(String(m)))); s.on('close', close); },
   });
   return { ws, got, closed, send: (m) => ws.send(typeof m === 'string' ? m : JSON.stringify(m)) };
 }
@@ -61,6 +62,17 @@ test('a phone reports in and the administrator sees it, then sees a problem', as
   phone.send(readiness({ ...ALL_ON, overlay: false }));
   await vi.waitFor(async () => expect(await row(number)).toMatchObject({ status: 'not_ready', problems: ['overlay'] }));
   expect(await get(`phones/${id}`)).toMatchObject({ number, problems: ['overlay'], disabled: false, email: expect.any(String) });
+  phone.ws.terminate();
+});
+
+test('a sleeping phone that still answers pings counts as heard', async () => {
+  const { number, id } = await officer();
+  const phone = await connect(await signOn(number));
+  phone.send(readiness());
+  await vi.waitFor(async () => expect((await row(number)).status).toBe('ready'));
+  // Its two-minute report timer stops while the phone sleeps.
+  await alpha.pool.query(`update readiness set heard_at = now() - interval '10 minutes' where session_id = (select id from sessions where account_id = $1)`, [id]);
+  await vi.waitFor(async () => expect((await row(number)).status).toBe('ready'));
   phone.ws.terminate();
 });
 
