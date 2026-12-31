@@ -21,12 +21,11 @@ export function Officers({ zone }: { zone: string }) {
     const t = setTimeout(() => setQuery((q) => (q.search === typed ? q : { search: typed, page: 1 })), 250);
     return () => clearTimeout(t);
   }, [typed]);
-  const live = useLive<PhoneList>(`phones?${new URLSearchParams({ search: query.search, page: String(query.page) })}`);
-  // Keep the last answer on screen while the next page loads.
-  const [shown, setShown] = useState<PhoneList>();
-  useEffect(() => { if (live.data) setShown(live.data); }, [live.data]);
-  const list = live.data ?? shown;
-  const first = (query.page - 1) * SIZE + 1;
+  const live = useLive<PhoneList>(`phones?${new URLSearchParams({ search: query.search, page: String(query.page) })}`, true);
+  const list = live.data;
+  // The list on screen can still be the one before the latest search or page.
+  const shown = new URLSearchParams(live.shown?.split('?')[1]);
+  const first = (Number(shown.get('page')) - 1) * SIZE + 1;
   return (
     <>
       <div className="bar"><h1 className="g">Officers</h1><a className="btn" href="#/officers/new"><Plus size={22} aria-hidden />Add officer</a></div>
@@ -52,7 +51,7 @@ export function Officers({ zone }: { zone: string }) {
               ))}
             </tbody>
           </table>
-          {list.rows.length === 0 ? <p>{query.search ? 'No officers match.' : 'No officers yet. Add the first one.'}</p> : (
+          {list.rows.length === 0 ? <p>{shown.get('search') ? 'No officers match.' : 'No officers yet. Add the first one.'}</p> : (
             <div className="bar">
               <span className="muted g" role="status">{first} to {first + list.rows.length - 1} of {list.total}</span>
               <button className="btn alt" disabled={query.page === 1} onClick={() => setQuery({ ...query, page: query.page - 1 })}>Previous</button>
