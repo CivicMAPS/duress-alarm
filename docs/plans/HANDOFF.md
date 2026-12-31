@@ -16,8 +16,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | 2 Log and permission checklist | Done |
 | 3 Service, SOS button, siren and location | Built; needs a real phone to prove |
 | 4 Volume-down x3 | Built; needs a real phone to prove |
-| 5 Self-update | Next |
-| 6 Phone test | To do; needs the owner's S26 Ultra |
+| 5 Self-update | Built; needs a real phone to prove |
+| 6 Phone test | Next: the owner runs `docs/trial/checklist.md` |
 
 ## Decisions
 
@@ -35,3 +35,9 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.
 - Builds signed with different keys cannot update each other. Until there is a release key, uninstall the old trial before installing a new build.
 - Only `gh api` (REST) works, not `gh pr`.
+
+## Build the trial
+
+`cd trial && ANDROID_HOME=/opt/android-sdk ./build-trial.sh` writes `trial/build/duress-trial-v1.apk`. CI attaches the same file to each run.
+
+Tests: `./gradlew testDebugUnitTest lintDebug`. There is no phone emulator in the build container.

@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun TrialScreen() {
     val context = LocalContext.current
+    val updater = remember { Updater(context.applicationContext) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var states by remember { mutableStateOf(setupItems.map { it.isOn(context) }) }
     var log by remember { mutableStateOf(TrialLog.of(context).lines()) }
@@ -122,6 +123,9 @@ private fun TrialScreen() {
                     },
                 )
             }
+        }
+        if (updater.available) {
+            item { Button(onClick = updater::installBundledUpdate) { Text("Install version 2") } }
         }
         item { Heading("Log") }
         item {

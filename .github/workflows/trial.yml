@@ -30,4 +30,10 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-37.2 build-tools;36.0.0 build-tools;37.0.0'
       - name: Unit tests, lint and build
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
+        run: ./gradlew testDebugUnitTest lintDebug
+      - name: Build the trial APK with its update inside
+        run: ./build-trial.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: duress-trial-apk
+          path: trial/build/duress-trial-v1.apk

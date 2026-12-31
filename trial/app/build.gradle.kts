@@ -3,6 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val trialVersion = providers.gradleProperty("trialVersion").getOrElse("1")
+
 android {
     namespace = "com.civicmaps.duress.trial"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -10,8 +12,8 @@ android {
         applicationId = "com.civicmaps.duress.trial"
         minSdk = 36
         targetSdk = 37
-        versionCode = 1
-        versionName = "1"
+        versionCode = trialVersion.toInt()
+        versionName = trialVersion
     }
     buildFeatures { compose = true }
 }
