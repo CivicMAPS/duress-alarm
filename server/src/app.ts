@@ -1,0 +1,37 @@
+import Fastify, { type FastifyInstance } from 'fastify';
+import type { Config } from './config.ts';
+import type { Database } from './db.ts';
+import { Refusal } from './refusal.ts';
+
+export async function buildApp(db: Database, config: Config): Promise<FastifyInstance> {
+  // A hop count is not enough here: Fastify ignores it, and every caller would share one address.
+  // Fastify's own request log holds addresses and full URLs, so it stays off.
+  const app = Fastify({ logger: false, trustProxy: config.trustedProxies ?? false, bodyLimit: 16 * 1024 });
+
+  app.addHook('onResponse', async (req, reply) => {
+    const route = req.routeOptions.url ?? 'unknown';
+    if (route !== '/api/health') config.log(`${req.method} ${route} ${reply.statusCode} ${Math.round(reply.elapsedTime)} ms`);
+  });
+  app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, req, reply) => {
+    if (error instanceof Refusal) return reply.code(error.status).send(error.body);
+    const status = error.statusCode ?? 500;
+    if (status < 500) return reply.code(status).send({ error: 'bad_request' });
+    // The message can quote the data that failed, so only the kind of error is logged.
+    config.log(`error ${req.routeOptions.url ?? 'unknown'} ${error.name} ${error.code ?? ''}`);
+    return reply.code(500).send({ error: 'server_problem' });
+  });
+  app.addHook('onSend', async (_req, reply) => {
+    if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
+  });
+
+  app.get('/api/health', async (_req, reply) => {
+    const late = new Promise((_, fail) => { setTimeout(() => fail(new Error('late')), 1_000).unref(); });
+    try {
+      await Promise.race([db.control.query('select 1'), late]);
+      return { ok: true };
+    } catch {
+      return reply.code(503).send({ ok: false });
+    }
+  });
+  return app;
+}

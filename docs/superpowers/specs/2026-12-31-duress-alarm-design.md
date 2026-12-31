@@ -98,8 +98,8 @@ be raised. Test this with both apps installed before the pilot.
 ## Screens and design system
 
 The app and administrator page follow the CivicMAPS Design System (owner,
-31/12/2026). Every screen is drawn in `docs/design/index.html`, waiting for the
-owner's approval. The colours, type and icons it uses are in the same folder.
+31/12/2026). Every screen is drawn in `docs/design/index.html`, approved by the
+owner on 31/12/2026. The colours, type and icons it uses are in the same folder.
 
 - Red is used only for a live alarm and the SOS button. Problems are amber.
 - The alarm banner uses the CivicMAPS Code 1 design: 76 px high on a phone,

@@ -5,10 +5,17 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 ## Position
 
 - Design approved by the owner on 31/12/2026: `docs/superpowers/specs/2026-12-31-duress-alarm-design.md`.
-- Screens: all 36 are drawn in `docs/design/index.html` and need the owner's approval.
-- Next plan: `docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`. It needs the owner's review before any code is written.
+- Screens: all 36 are drawn in `docs/design/index.html`, approved by the owner on 31/12/2026.
+- Next plan: `docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`. Approved 31/12/2026, built task by task in one session. See the table below.
 - Phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`. One short round is left.
-- Branch `claude/fervent-faraday-xv0iqv`, PR #1.
+- PR #1 (trial, design, screens, plan) merged on 31/12/2026. The real app is being built on the same branch name, `claude/fervent-faraday-xv0iqv`, in a new PR.
+
+## Accounts and readiness progress
+
+| Task | State |
+|---|---|
+| 1 Server, database and separate clients | Started |
+| 2 to 12 | Not started |
 
 ## Phone trial progress
 
@@ -34,7 +41,6 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Waiting on the owner
 
-- Approve the screens and the accounts and readiness plan, and choose how it is carried out.
 - AWS access to deploy a test server. The plan can be built without it, but not tried on a phone.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.

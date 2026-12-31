@@ -154,7 +154,7 @@ test('a client under review can still sign on', async () => { /* status review: 
 (`whoAmI` is `GET /api/officer/me`, which returns `{ officer, clientName, minAppVersion }`.)
 
 - [ ] **Step 2: Run** `npx vitest run test/passwords.test.ts test/officer.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Password checks run two at a time and **queue** up to 200 more, unlike PlateWatch, which refuses. Limits count failures over 15 minutes in the `failures` table: 10 for one login from one address, 100 for one address. No limit applies to a login from every address, because that would let a stranger lock an officer out. Replacing a session locks the account row, ends the old session and inserts the new one in one transaction. Take the address from `req.ip` with `trustProxy` set to one hop.
+- [ ] **Step 3: Implement.** Password checks run two at a time and **queue** up to 200 more, unlike PlateWatch, which refuses. Limits count failures over 15 minutes in the `failures` table: 10 for one login from one address, 100 for one address. No limit applies to a login from every address, because that would let a stranger lock an officer out. Replacing a session locks the account row, ends the old session and inserts the new one in one transaction. Take the address from `req.ip` with `trustProxy` set to the load balancer's network range (Fastify ignores a hop count).
 - [ ] **Step 4: Run the tests again.** Expected: PASS. Commit `Let officers sign on, with one phone each`.
 
 ### Task 3: Administrator sign-in with a second factor
