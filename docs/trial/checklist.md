@@ -6,6 +6,10 @@ The siren stops by itself after 20 seconds. For each test, note pass or fail. Th
 
 If an older trial is installed, uninstall it first.
 
+## Before you start
+
+Open Settings > Security and privacy > Auto Blocker. If it is on, turn it off until the trial ends: it can block apps from outside the app stores. **Turn it back on afterwards.**
+
 ## Set up
 
 | # | Do this | Should happen | Result |
@@ -49,7 +53,7 @@ Press **Siren in 15 seconds**, then quickly do what the row says. Each time it s
 | 16 | Open another app | |
 | 17 | Lock the phone and leave the screen off | |
 | 18 | Set the phone to silent and lock it | |
-| 19 | Turn on Do Not Disturb and lock it | |
+| 19 | Turn on Do Not Disturb and lock it. Note whether its settings allow alarms | |
 | 20 | Turn your work apps off and lock it | |
 
 ## Update and restart
@@ -62,5 +66,7 @@ Press **Siren in 15 seconds**, then quickly do what the row says. Each time it s
 | 24 | Restart the phone and open the app | Note any item that is no longer ON | |
 
 ## Finish
+
+Turn Auto Blocker back on if you turned it off.
 
 Press **Share log** and send it back with your notes. The log holds times, results and location accuracy, but never where you were.

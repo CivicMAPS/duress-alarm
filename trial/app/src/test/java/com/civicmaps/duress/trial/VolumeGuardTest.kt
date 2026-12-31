@@ -6,7 +6,11 @@ import org.junit.Test
 
 class VolumeGuardTest {
     private val v = object : AlarmVolume {
+        var blocked = false
         override var level = 3
+            set(value) {
+                if (!blocked) field = value
+            }
         override val max = 15
     }
     private val saved = object : SavedVolume {
@@ -24,6 +28,18 @@ class VolumeGuardTest {
 
     @Test fun restoresAfterProcessDeath() {
         g.raise(); VolumeGuard(v, saved).restore(); assertEquals(3, v.level); assertNull(saved.value)
+    }
+
+    /** Android 17 can ignore a volume change without an error. */
+    @Test fun keepsOriginalUntilRestoreTakesEffect() {
+        g.raise()
+        v.blocked = true
+        g.restore()
+        assertEquals(3, saved.value)
+        v.blocked = false
+        g.restore()
+        assertEquals(3, v.level)
+        assertNull(saved.value)
     }
 
     @Test fun restoreWithoutRaiseDoesNothing() {

@@ -81,6 +81,7 @@ class SosButton(context: Context, private val onHold: () -> Unit) {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     hold.onUp()
                     handler.removeCallbacks(poll)
+                    if (hold.dragging && !fired) view.context.trialLog("SOS button moved, so no alarm")
                     if (event.actionMasked == MotionEvent.ACTION_UP && !fired && !hold.dragging) {
                         Toast.makeText(view.context, "Hold for SOS", Toast.LENGTH_SHORT).show()
                     }

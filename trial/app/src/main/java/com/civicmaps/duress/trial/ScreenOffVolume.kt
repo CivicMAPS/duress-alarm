@@ -54,6 +54,8 @@ class ScreenOffVolume(private val context: Context, private val onTriple: () -> 
                     override fun onAdjustVolume(direction: Int) = onKey(direction)
                 },
             )
+            // Without a callback Android never calls onAdjustVolume.
+            setCallback(object : MediaSession.Callback() {})
             isActive = true
         }
         context.trialLog("screen-off method listening")

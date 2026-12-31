@@ -1,6 +1,8 @@
 package com.civicmaps.duress.trial
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -43,14 +45,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                Surface(Modifier.fillMaxSize()) { TrialScreen() }
+                Surface(Modifier.fillMaxSize()) { TrialScreen(this@MainActivity) }
             }
         }
     }
 }
 
 @Composable
-private fun TrialScreen() {
+private fun TrialScreen(activity: Activity) {
     val context = LocalContext.current
     val updater = remember { Updater(context.applicationContext) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -70,7 +72,11 @@ private fun TrialScreen() {
             }
         }
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        // After two refusals Android stops asking, so App info is the only way left.
+        val stuck = answers.any { (name, granted) -> !granted && !activity.shouldShowRequestPermissionRationale(name) }
+        if (stuck) context.startActivity(appDetails(context))
+    }
 
     LazyColumn(
         Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp),
@@ -95,7 +101,7 @@ private fun TrialScreen() {
                     item.permission == Manifest.permission.ACCESS_FINE_LOCATION ->
                         ask.launch(arrayOf(item.permission, Manifest.permission.ACCESS_COARSE_LOCATION))
                     item.permission != null -> ask.launch(arrayOf(item.permission))
-                    else -> item.settings?.let { context.startActivity(it(context)) }
+                    else -> item.settings?.let { openSettings(context, it(context)) }
                 }
             }
         }
@@ -129,10 +135,7 @@ private fun TrialScreen() {
         }
         item { Heading("Log") }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { shareLog(context) }) { Text("Share log") }
-                OutlinedButton(onClick = { TrialLog.of(context).clear() }) { Text("Clear") }
-            }
+            Button(onClick = { shareLog(context) }) { Text("Share log") }
         }
         items(log) { Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
     }
@@ -157,6 +160,12 @@ private fun SetupRow(label: String, on: Boolean?, onOpen: () -> Unit) {
 
 fun versionName(context: Context): String =
     context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+
+private fun openSettings(context: Context, page: Intent) = try {
+    context.startActivity(page)
+} catch (_: ActivityNotFoundException) {
+    context.startActivity(appDetails(context))
+}
 
 private fun shareLog(context: Context) {
     val summary = setupItems.joinToString("\n") { "${it.isOn(context)}  ${it.label}" }

@@ -24,14 +24,6 @@ class TrialLogTest {
         assertTrue(TrialLog(file) { 0 }.lines().single().contains("before restart"))
     }
 
-    @Test fun clearEmptiesMemoryAndDisk() {
-        val log = TrialLog(file) { 0 }
-        log.add("event", "on")
-        log.clear()
-        assertTrue(log.lines().isEmpty())
-        assertTrue(TrialLog(file) { 0 }.lines().isEmpty())
-    }
-
     @Test fun eventWithLineBreakStaysOneLine() {
         TrialLog(file) { 0 }.add("one\ntwo", "on")
         assertEquals(1, TrialLog(file) { 0 }.lines().size)

@@ -23,7 +23,8 @@ class VolumeGuard(private val volume: AlarmVolume, private val saved: SavedVolum
     fun restore() {
         val original = saved.value ?: return
         volume.level = original
-        saved.value = null
+        // Android 17 can ignore the change without an error, so keep the value until it takes.
+        if (volume.level == original) saved.value = null
     }
 
     companion object {

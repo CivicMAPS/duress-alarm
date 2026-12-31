@@ -41,3 +41,10 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 `cd trial && ANDROID_HOME=/opt/android-sdk ./build-trial.sh` writes `trial/build/duress-trial-v1.apk`. CI attaches the same file to each run.
 
 Tests: `./gradlew testDebugUnitTest lintDebug`. There is no phone emulator in the build container.
+
+## Review of the trial (31/12/2026)
+
+An independent review found eight problems and all were fixed before the app went to the owner. Two matter for the real app:
+
+- A `MediaSession` needs a callback, or Android never passes it volume keys.
+- Android 17 can ignore volume changes made before the foreground service starts. Keep the saved volume until the change reads back.

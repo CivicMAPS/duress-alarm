@@ -28,12 +28,6 @@ class TrialLog(private val file: File, private val now: () -> Long = System::cur
     @Synchronized
     fun lines(): List<String> = entries.toList()
 
-    @Synchronized
-    fun clear() {
-        entries.clear()
-        file.delete()
-    }
-
     companion object {
         private val TIME = DateTimeFormatter.ofPattern("dd/MM HH:mm:ss.SSS")
 

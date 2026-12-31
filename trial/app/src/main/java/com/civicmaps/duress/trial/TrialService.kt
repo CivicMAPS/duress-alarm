@@ -9,6 +9,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.location.LocationRequest
 import android.media.AudioAttributes
@@ -27,6 +29,8 @@ class TrialService : Service() {
     private lateinit var siren: Siren
     private lateinit var wakeLock: PowerManager.WakeLock
     private lateinit var screenOff: ScreenOffVolume
+    private val locations by lazy { getSystemService(LocationManager::class.java) }
+    private var waitingForFix: LocationListener? = null
     private var button: SosButton? = null
     private var banner: AlarmBanner? = null
 
@@ -35,7 +39,6 @@ class TrialService : Service() {
     override fun onCreate() {
         super.onCreate()
         val guard = VolumeGuard.of(this)
-        guard.restore()
         siren = Siren(this, guard)
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "duress-trial:alarm")
@@ -50,6 +53,8 @@ class TrialService : Service() {
             ),
         )
         startForeground(RUNNING_ID, runningNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        // Only now: Android 17 ignores volume changes from the background without a foreground service.
+        guard.restore()
         if (Settings.canDrawOverlays(this)) {
             button = SosButton(this) { onTrigger("sos-button") }.also { it.show() }
         } else {
@@ -100,9 +105,22 @@ class TrialService : Service() {
             .any { it.audioAttributes.usage == AudioAttributes.USAGE_ALARM }
         val volume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-        val dnd = getSystemService(NotificationManager::class.java).currentInterruptionFilter !=
-            NotificationManager.INTERRUPTION_FILTER_ALL
-        trialLog("siren: player active $active, alarm volume $volume of $max, Do Not Disturb $dnd")
+        trialLog("siren: player active $active, alarm volume $volume of $max, ${doNotDisturb()}")
+    }
+
+    private fun doNotDisturb(): String {
+        val manager = getSystemService(NotificationManager::class.java)
+        return when (manager.currentInterruptionFilter) {
+            NotificationManager.INTERRUPTION_FILTER_ALL -> "Do Not Disturb off"
+            NotificationManager.INTERRUPTION_FILTER_NONE -> "Do Not Disturb on, alarms blocked"
+            NotificationManager.INTERRUPTION_FILTER_ALARMS -> "Do Not Disturb on, alarms allowed"
+            else -> {
+                val allowed = manager.isNotificationPolicyAccessGranted &&
+                    manager.notificationPolicy.priorityCategories and
+                    NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS != 0
+                "Do Not Disturb on, alarms " + if (allowed) "allowed" else "blocked or unknown"
+            }
+        }
     }
 
     private fun endAlarm(reason: String) {
@@ -110,6 +128,7 @@ class TrialService : Service() {
         handler.removeCallbacks(checkSound)
         handler.removeCallbacks(timeUp)
         siren.stop()
+        stopLocation()
         banner?.hide()
         banner = null
         getSystemService(NotificationManager::class.java).cancel(ALARM_ID)
@@ -145,22 +164,36 @@ class TrialService : Service() {
                 RUNNING_ID, runningNotification(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
             )
-            val request = LocationRequest.Builder(0)
-                .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
-                .setDurationMillis(ALARM_MS)
-                .build()
-            getSystemService(LocationManager::class.java)
-                .getCurrentLocation(LocationManager.FUSED_PROVIDER, request, null, mainExecutor) { fix ->
+            val listener = object : LocationListener {
+                override fun onLocationChanged(fix: Location) {
+                    // A fix from before the trigger proves nothing about background access.
+                    if (fix.elapsedRealtimeMillis < started) return
                     val seconds = (SystemClock.elapsedRealtime() - started) / 1000.0
                     trialLog(
-                        if (fix == null) "no location fix" else String.format(
+                        String.format(
                             Locale.UK, "location fix, accuracy %.0f m, after %.1f s", fix.accuracy, seconds,
                         ),
                     )
+                    waitingForFix = null
+                    locations.removeUpdates(this)
                 }
+            }
+            val request = LocationRequest.Builder(1_000)
+                .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+                .build()
+            locations.requestLocationUpdates(LocationManager.FUSED_PROVIDER, request, mainExecutor, listener)
+            waitingForFix = listener
         } catch (e: RuntimeException) {
             trialLog("location failed: ${e.javaClass.simpleName}")
         }
+    }
+
+    private fun stopLocation() {
+        waitingForFix?.let {
+            locations.removeUpdates(it)
+            trialLog("no fresh location fix before the alarm ended")
+        }
+        waitingForFix = null
     }
 
     private fun runningNotification(): Notification =
