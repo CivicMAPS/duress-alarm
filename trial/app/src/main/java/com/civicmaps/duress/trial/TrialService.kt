@@ -26,6 +26,9 @@ import java.util.Locale
 /** Keeps the SOS button on screen and runs the trial alarm. Main thread only. */
 class TrialService : Service() {
     private val handler = Handler(Looper.getMainLooper())
+    private val countdown = Countdown(
+        { task, delay -> handler.postDelayed(task, delay) }, handler::removeCallbacks,
+    ) { onTrigger("15-second timer") }
     private lateinit var siren: Siren
     private lateinit var wakeLock: PowerManager.WakeLock
     private lateinit var screenOff: ScreenOffVolume
@@ -127,6 +130,7 @@ class TrialService : Service() {
         if (!siren.sounding) return
         handler.removeCallbacks(checkSound)
         handler.removeCallbacks(timeUp)
+        countdown.cancel()
         siren.stop()
         stopLocation()
         banner?.hide()
@@ -251,7 +255,7 @@ class TrialService : Service() {
             val service = instance ?: return context.trialLog("start the service first")
             context.trialLog("siren in 15 seconds")
             service.wakeLock.acquire(25_000)
-            service.handler.postDelayed({ service.onTrigger("15-second timer") }, 15_000)
+            service.countdown.start(15_000)
         }
 
         fun stopAlarm(reason: String) {

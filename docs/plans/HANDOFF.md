@@ -17,7 +17,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | 3 Service, SOS button, siren and location | Built; needs a real phone to prove |
 | 4 Volume-down x3 | Built; needs a real phone to prove |
 | 5 Self-update | Built; needs a real phone to prove |
-| 6 Phone test | Round 1 log received: `docs/trial/results.md`. Next: the owner runs `docs/trial/round-2.md` with version 3 |
+| 6 Phone test | Round 1 log received: `docs/trial/results.md`. Next: the owner runs `docs/trial/round-2.md` with version 5 |
 
 ## Decisions
 
@@ -29,7 +29,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Waiting on the owner
 
-- Round 2 results, and pass or fail notes for round 1.
+- Round 2 results.
 - How this app and PlateWatch's Code 1 should relate.
 - One S26 Ultra for the trial, and later a second.
 
@@ -42,7 +42,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Build the trial
 
-`cd trial && ANDROID_HOME=/opt/android-sdk ./build-trial.sh` writes `trial/build/duress-trial-v3.apk` (raise `FIRST` in the script by two for each new trial). CI attaches the same file to each run.
+`cd trial && ANDROID_HOME=/opt/android-sdk ./build-trial.sh` writes `trial/build/duress-trial-v5.apk` (raise `FIRST` in the script by two for each new trial). CI attaches the same file to each run.
 
 Tests: `./gradlew testDebugUnitTest lintDebug`. There is no phone emulator in the build container.
 
