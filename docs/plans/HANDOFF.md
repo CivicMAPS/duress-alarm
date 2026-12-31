@@ -1,0 +1,68 @@
+# Handoff
+
+Read this first. Where it differs from `git log` or GitHub, trust those.
+
+## Position
+
+- Design approved by the owner on 31/12/2026: `docs/superpowers/specs/2026-12-31-duress-alarm-design.md`.
+- Screens: all 36 are drawn in `docs/design/index.html` and need the owner's approval.
+- Next plan: `docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`. It needs the owner's review before any code is written.
+- Phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`. One short round is left.
+- Branch `claude/fervent-faraday-xv0iqv`, PR #1.
+
+## Phone trial progress
+
+| Task | State |
+|---|---|
+| 1 Project and trigger rules | Done, 10 tests |
+| 2 Log and permission checklist | Done |
+| 3 Service, SOS button, siren and location | Built; needs a real phone to prove |
+| 4 Volume-down x3 | Built; needs a real phone to prove |
+| 5 Self-update | Built; needs a real phone to prove |
+| 6 Phone test | Rounds 1 to 6 logged: `docs/trial/results.md`. Enough is proven to start the real app. One short last round: `docs/trial/round-7.md` with version 17 |
+
+## Decisions
+
+- Install in the personal profile. Only signed-on users receive alarms.
+- PlateWatch uses neither the "appear on top" nor the accessibility permission, so it does not prove those here. That is why the trial comes first.
+- The repository stays public for now and goes private later (owner, 31/12/2026).
+- The decisions carried over from the CivicMAPS rebuild are confirmed for this app (owner, 31/12/2026).
+- The app follows the CivicMAPS Design System (owner, 31/12/2026).
+- The server runs on AWS like PlateWatch, as its own stack, with two server copies and a standby database (owner, 31/12/2026: "if suitable"). Firebase is used only for push.
+- Every primary feature works on its own. Linking to PlateWatch's Code 1 is an optional switch, off by default (owner, 31/12/2026), so products can be licensed alone or as a suite. Details in the design under "On its own, or with PlateWatch".
+- Clients are kept apart from the first version, one schema per client as in PlateWatch (author's call, told to the owner 31/12/2026).
+
+## Waiting on the owner
+
+- Approve the screens and the accounts and readiness plan, and choose how it is carried out.
+- AWS access to deploy a test server. The plan can be built without it, but not tried on a phone.
+- Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
+- Later: a verified Android developer account, which PlateWatch will need too.
+- One S26 Ultra for the trial, and later a second.
+
+## Traps
+
+- Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.
+- Builds signed with different keys cannot update each other. Until there is a release key, uninstall the old trial before installing a new build.
+- A self-update can force-stop the app (4 of 5 self-updates in the personal profile ended with no update message), so neither the sticky service restart nor `MY_PACKAGE_REPLACED` can be relied on. Exact alarms survive it. Opening the app and the alarm-based check both restore the service (each proven on its own).
+- Android allows one silent self-update every 30 seconds. A second request asks for a tap.
+- Play Protect blocks apps opened from a file if they declare accessibility, notification listener or SMS access. `build-trial.sh` checks for this. Volume-down x3 uses a media session instead.
+- Install in the personal profile, not Secure Folder: the blue folder badge shows the difference.
+- From 2027 Google expands developer verification worldwide: apps installed outside Play must be registered to a verified developer. Do this before the pilot.
+- PlateWatch also uses volume-down x3 for Code 1 while on screen (`MainActivity.java`), so both apps may fire together. Untested.
+- The AWS organisation has refused restoring a database from a snapshot (PlateWatch, 21/12/2026). The server plan must prove that old positions do not return after a restore, so sort out that permission first.
+- Only `gh api` (REST) works, not `gh pr`.
+
+## Build the trial
+
+`cd trial && ANDROID_HOME=/opt/android-sdk ./build-trial.sh` writes `trial/build/duress-trial-v17.apk` (raise `FIRST` in the script by two for each new trial). CI attaches the same file to each run.
+
+Tests: `./gradlew testDebugUnitTest lintDebug`. There is no phone emulator in the build container.
+
+## Review of the trial (31/12/2026)
+
+An independent review found eight problems and all were fixed before the app went to the owner. Two matter for the real app:
+
+- A `MediaSession` needs a callback, or Android never passes it volume keys.
+- Android 17 can ignore volume changes made before the foreground service starts. Keep the saved volume until the change reads back.
+- Without `MODIFY_AUDIO_SETTINGS`, Android will not restore a very low alarm volume (found by Codex).

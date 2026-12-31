@@ -1,0 +1,39 @@
+name: Trial app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: trial
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.2 build-tools;36.0.0 build-tools;37.0.0'
+      - name: Unit tests, lint and build
+        run: ./gradlew testDebugUnitTest lintDebug
+      - name: Build the trial APK with its update inside
+        run: ./build-trial.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: duress-trial-apk
+          path: trial/build/duress-trial-v*.apk
