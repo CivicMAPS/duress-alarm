@@ -14,12 +14,13 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 | Task | State |
 |---|---|
-| 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 90 server tests, 12 browser tests |
+| 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 91 server tests, 12 browser tests |
 | 8 AWS stack | Done, 12 tests. **Not deployed**: needs the owner's word and AWS access. About US$126 a month (`deploy/aws/README.md`) |
 | 9 Android app and design system | Done, 7 tests |
 | 10 Sign on and guided setup | Done, 45 tests in all |
 | 11 Stay connected, home and settings | Done, 89 app tests in all |
-| 12 End-to-end proof | Started |
+| 12 End-to-end proof | Done: `android/end-to-end.sh` runs the app's own code against a real server, and in CI. The phone test is written (`docs/testing/accounts-and-readiness.md`) and waits for a test server |
+| Final independent review, Codex review | Started |
 
 ## Phone trial progress
 
@@ -52,6 +53,9 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Traps
 
+- A phone's timers stop while it sleeps, but it still answers the server's pings. The server counts an answered ping as hearing from the phone, or every phone would show "Not heard from" overnight.
+- `injectWS` test phones do not answer pings unless `_autoPong` is set.
+- The app has no server address until one exists: build with `-PdrillServer=https://…` (`android/app/build.gradle.kts`).
 - Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.
 - Builds signed with different keys cannot update each other. Until there is a release key, uninstall the old trial before installing a new build.
 - A self-update can force-stop the app (4 of 5 self-updates in the personal profile ended with no update message), so neither the sticky service restart nor `MY_PACKAGE_REPLACED` can be relied on. Exact alarms survive it. Opening the app and the alarm-based check both restore the service (each proven on its own).
@@ -62,6 +66,10 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - PlateWatch also uses volume-down x3 for Code 1 while on screen (`MainActivity.java`), so both apps may fire together. Untested.
 - The AWS organisation has refused restoring a database from a snapshot (PlateWatch, 21/12/2026). The server plan must prove that old positions do not return after a restore, so sort out that permission first.
 - Only `gh api` (REST) works, not `gh pr`.
+
+## Check the app
+
+In `android/`, with `ANDROID_HOME` set: `./gradlew testDrillDebugUnitTest lintDrillDebug assembleDrillDebug`, `./check-apk.sh <apk> <id>` and `./end-to-end.sh` (needs PostgreSQL and `npm ci` in `server/`). Pictures of every screen are written to `android/app/build/screens`.
 
 ## Build the trial
 

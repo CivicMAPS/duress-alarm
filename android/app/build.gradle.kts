@@ -41,6 +41,8 @@ android {
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
             it.systemProperty("robolectric.graphicsMode", "NATIVE")
             it.systemProperty("roborazzi.test.record", "true")
+            // Set by end-to-end.sh.
+            for (name in listOf("server", "look")) it.systemProperty("duress.$name", providers.gradleProperty(name).getOrElse(""))
             it.maxParallelForks = 2
             it.maxHeapSize = "2g"
         }
