@@ -1,6 +1,6 @@
 # Duress Alarm server
 
-Officer sign-on, phone readiness and the administrator page. Node 22.18 or later runs the TypeScript directly, so there is no build step for the server.
+Officer sign-on, phone readiness and the administrator page. Node 22.18 or later runs the TypeScript directly, so only the administrator page is built (`npm run build`).
 
 ## Run the checks
 
@@ -8,6 +8,7 @@ Officer sign-on, phone readiness and the administrator page. Node 22.18 or later
 pg_ctlcluster 16 main start   # any PostgreSQL 16 will do
 npm ci
 npm run check && npm test
+npm run test:page             # builds the administrator page and tests it in a browser
 ```
 
 Tests use `DURESS_TEST_DATABASE_URL` (default `postgres://duress:duress@localhost:5432/postgres`). The role must be allowed to create databases. Each test file makes its own and drops it.

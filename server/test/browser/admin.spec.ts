@@ -1,0 +1,202 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page } from '@playwright/test';
+import { codeFrom, PASSWORD, test } from './server.ts';
+
+const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text });
+const accessible = async (page: Page) => expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations.map((v) => [v.id, v.nodes.map((n) => n.html)])).toEqual([]);
+
+test('a new administrator signs in for the first time', async ({ page, world }) => {
+  await world.addAdministrator('morgan@example.gov.au', 'A. Morgan', true);
+  await page.goto(world.url);
+  await accessible(page);
+  await page.getByLabel('Organisation code').fill('example');
+  await page.getByLabel('Email').fill('morgan@example.gov.au');
+  await page.getByLabel('Password', { exact: true }).fill('not the password');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('alert')).toContainText('Those details are not right');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  await page.getByLabel('New password', { exact: true }).fill('four plain words here');
+  await page.getByLabel('New password again').fill('four plain words her');
+  await page.getByRole('button', { name: 'Save and continue' }).click();
+  await expect(page.getByRole('alert')).toContainText('The two passwords are different');
+  await page.getByLabel('New password again').fill('four plain words here');
+  await page.getByRole('button', { name: 'Save and continue' }).click();
+
+  await expect(page.getByRole('img', { name: 'Code to scan' })).toBeVisible();
+  await accessible(page);
+  await page.screenshot({ path: 'test-results/authenticator.png' });
+  await page.getByText('Cannot scan it?').click();
+  const secret = await page.getByTestId('secret').innerText();
+  const uri = `otpauth://totp/x?secret=${secret.replaceAll(' ', '')}`;
+  await page.getByLabel('6-digit code').fill('000000');
+  await page.getByRole('button', { name: 'Finish and sign in' }).click();
+  await expect(page.getByRole('alert')).toContainText('That code is not right');
+  await page.getByLabel('6-digit code').fill(codeFrom(uri));
+  await page.getByRole('button', { name: 'Finish and sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Officers' })).toBeVisible();
+  await expect(page.getByText('EXAMPLE COUNCIL')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByLabel('Email')).toBeVisible();
+});
+
+test('a phone appears as ready without reloading, and a problem is explained', async ({ page, world }) => {
+  await world.addOfficer('4821', 'SMITH');
+  await world.addOfficer('5190', 'TAYLOR');
+  await world.signIn(page);
+  await expect(row(page, 'SMITH')).toContainText('SIGNED OFF');
+  await world.phone('4821');
+  await expect(row(page, 'SMITH')).toContainText('READY', { timeout: 10_000 });
+  await world.phone('5190', ['doNotDisturb', 'overlay']);
+  await expect(row(page, 'TAYLOR')).toContainText('NOT READY', { timeout: 10_000 });
+  await expect(row(page, 'TAYLOR')).toContainText('Appear on top is off, and 1 more');
+  await expect(page.getByRole('row').nth(1)).toContainText('TAYLOR');
+  await accessible(page);
+  await page.screenshot({ path: 'test-results/officers.png' });
+  await row(page, 'TAYLOR').getByRole('link', { name: 'Manage' }).click();
+  await expect(page.getByText('Do Not Disturb access is off')).toBeVisible();
+  await expect(page.getByText('6 other checks passed')).toBeVisible();
+  await accessible(page);
+  await page.screenshot({ path: 'test-results/officer.png' });
+});
+
+test('adding an officer shows the temporary password once', async ({ page, world }) => {
+  await world.addOfficer('4821', 'SMITH');
+  await world.signIn(page);
+  await page.getByRole('link', { name: 'Add officer' }).click();
+  await accessible(page);
+  await page.getByLabel('Last name').fill('Patel');
+  await page.getByLabel('Officer number').fill('4821');
+  await page.getByLabel('Work email').fill('patel@example.gov.au');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('alert')).toContainText('Officer number 4821 is already used');
+  await page.getByLabel('Officer number').fill('7718');
+  await page.screenshot({ path: 'test-results/add-officer.png' });
+  await page.getByRole('button', { name: 'Create account' }).click();
+  const shown = page.getByTestId('temporary-password');
+  await expect(shown).toHaveText(/^\S{16}$/);
+  const password = await shown.innerText();
+  await accessible(page);
+  await page.getByRole('link', { name: 'Done' }).click();
+  await expect(row(page, 'PATEL')).toContainText('7718');
+  await page.goBack();
+  await expect(page.getByText(password)).toHaveCount(0);
+});
+
+test('search and pages', async ({ page, world }) => {
+  for (let i = 0; i < 60; i++) await world.addOfficer(String(3000 + i), `OFFICER${String(i).padStart(2, '0')}`);
+  await world.signIn(page);
+  await expect(page.getByText('1 to 25 of 60')).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('51 to 60 of 60')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await page.getByLabel('Search by name or number').fill('3007');
+  await expect(page.getByText('1 to 1 of 1')).toBeVisible();
+  await expect(row(page, 'OFFICER07')).toBeVisible();
+  await page.getByLabel('Search by name or number').fill('zzz');
+  await expect(page.getByText('No officers match')).toBeVisible();
+});
+
+test('reset and disable are confirmed first', async ({ page, world }) => {
+  await world.addOfficer('4821', 'SMITH');
+  await world.signIn(page);
+  await row(page, 'SMITH').getByRole('link', { name: 'Manage' }).click();
+  await page.getByRole('button', { name: 'Reset password' }).click();
+  await expect(page.getByRole('dialog')).toContainText('will not receive alarms');
+  await accessible(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Keep' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reset password' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Reset password' }).click();
+  await expect(page.getByTestId('temporary-password')).toHaveText(/^\S{16}$/);
+  await page.getByRole('button', { name: 'Disable account' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Disable account' }).click();
+  await expect(page.getByText('DISABLED')).toBeVisible();
+  await page.getByRole('button', { name: 'Enable account' }).click();
+  await expect(page.getByText('SIGNED OFF')).toBeVisible();
+});
+
+test('details can be corrected', async ({ page, world }) => {
+  await world.addOfficer('4821', 'SMITH');
+  await world.signIn(page);
+  await row(page, 'SMITH').getByRole('link', { name: 'Manage' }).click();
+  await page.getByLabel('Last name').fill('Smythe');
+  await page.getByRole('button', { name: 'Save details' }).click();
+  await expect(page.getByRole('heading', { name: /SMYTHE/ })).toBeVisible();
+});
+
+test('an ended session returns to sign-in and says so', async ({ page, world }) => {
+  await world.signIn(page);
+  await world.client.pool.query("update sessions set ended_at = now(), ended_reason = 'expired' where role = 'administrator'");
+  await expect(page.getByText('You were signed out')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByLabel('Email')).toBeVisible();
+});
+
+test('old information is never shown as current', async ({ page, world }) => {
+  await world.addOfficer('4821', 'SMITH');
+  await world.signIn(page);
+  await expect(row(page, 'SMITH')).toBeVisible();
+  await world.stop();
+  await expect(page.getByRole('alert')).toContainText(/Not updating since \d{2}:\d{2}/, { timeout: 15_000 });
+});
+
+test('settings ask for a second administrator and a recovery contact', async ({ page, world }) => {
+  await world.signIn(page);
+  await expect(page.getByText('Finish setting up')).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByText('Not available yet')).toBeVisible();
+  await expect(page.getByRole('switch')).toBeDisabled();
+  await accessible(page);
+  await page.screenshot({ path: 'test-results/settings.png' });
+  await page.getByLabel('Recovery contact name').fill('J. Hughes');
+  await page.getByLabel('Recovery contact email or phone').fill('recovery@example.gov.au');
+  await page.getByRole('button', { name: 'Save contact' }).click();
+  await expect(page.getByText('Saved')).toBeVisible();
+  await page.getByRole('link', { name: 'Add administrator' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('R. Clarke');
+  await page.getByLabel('Work email').fill('clarke@example.gov.au');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByRole('link', { name: 'Done' }).click();
+  await expect(page.getByText('R. Clarke')).toBeVisible();
+  await expect(page.getByText('SIGN-IN NOT SET UP')).toBeVisible();
+});
+
+test('raising the lowest version says how many phones it affects', async ({ page, world }) => {
+  await world.addOfficer('4821', 'SMITH');
+  await world.signIn(page);
+  await world.phone('4821');
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByLabel('Lowest version allowed').fill('2.0.0');
+  await page.getByRole('button', { name: 'Save version' }).click();
+  await expect(page.getByRole('dialog')).toContainText('1 signed-on phone will show Not ready');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save version' }).click();
+  await page.getByRole('link', { name: 'Officers' }).click();
+  await expect(row(page, 'SMITH')).toContainText('App is too old');
+});
+
+test('the page cannot be framed or load code from elsewhere', async ({ page, world }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('401')) errors.push(m.text()); });
+  const r = await page.goto(world.url);
+  expect(r!.headers()['content-security-policy']).toContain("default-src 'self'");
+  expect(r!.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
+  await page.getByLabel('Email').waitFor();
+  expect(errors).toEqual([]);
+});
+
+test('another administrator can be given a new authenticator, but not yourself', async ({ page, world }) => {
+  await world.addAdministrator('clarke@example.gov.au', 'R. Clarke');
+  await world.client.pool.query("update accounts set totp_secret = 'sealed' where email = 'clarke@example.gov.au'");
+  await world.signIn(page);
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('link', { name: /^Manage/ })).toHaveCount(1);
+  await page.getByRole('link', { name: 'Manage clarke@example.gov.au' }).click();
+  await page.getByRole('button', { name: 'Reset authenticator' }).click();
+  await expect(page.getByRole('dialog')).toContainText('make sure it is really R. Clarke');
+  await page.getByRole('dialog').getByRole('button', { name: 'Reset authenticator' }).click();
+  await expect(page.getByText('SIGN-IN NOT SET UP')).toBeVisible();
+  await accessible(page);
+});

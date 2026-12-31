@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import cookie from '@fastify/cookie';
+import serveFiles from '@fastify/static';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { requireAdministrator, type AdminSession } from './administrators.ts';
@@ -12,6 +15,14 @@ import { adminSessionRoutes } from './routes/adminSession.ts';
 import { adminPhoneRoutes } from './routes/adminPhones.ts';
 import { liveRoute } from './routes/live.ts';
 import { officerRoutes } from './routes/officer.ts';
+
+const PAGE = fileURLToPath(new URL('../dist-admin', import.meta.url));
+const HEADERS = {
+  'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'strict-transport-security': 'max-age=31536000',
+};
 
 export async function buildApp(db: Database, config: Config): Promise<FastifyInstance> {
   // A hop count is not enough here: Fastify ignores it, and every caller would share one address.
@@ -32,6 +43,7 @@ export async function buildApp(db: Database, config: Config): Promise<FastifyIns
     return reply.code(500).send({ error: 'server_problem' });
   });
   app.addHook('onSend', async (_req, reply) => {
+    reply.headers(HEADERS);
     if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
   });
 
@@ -64,5 +76,13 @@ export async function buildApp(db: Database, config: Config): Promise<FastifyIns
     adminAccountRoutes(admin);
     adminPhoneRoutes(admin);
   });
+  // Built by `npm run build`. The server's own tests run without it.
+  if (existsSync(PAGE)) {
+    await app.register(serveFiles, {
+      root: PAGE, wildcard: false, cacheControl: false,
+      // Names under assets change with their contents, so browsers may keep them.
+      setHeaders: (reply, path) => { reply.header('cache-control', path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'); },
+    });
+  }
   return app;
 }

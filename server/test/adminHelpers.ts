@@ -22,8 +22,9 @@ export const cookieOf = (r: LightMyRequestResponse) => {
 };
 
 /** Sign a new administrator in all the way, and return the cookie header and authenticator address. */
-export async function signInNew(app: FastifyInstance, code: string, email: string, password: string): Promise<{ cookie: string; uri: string }> {
-  const { challenge } = (await post(app, 'sign-in', { code, email, password })).json();
-  const { otpauthUri: uri } = (await post(app, 'enrol', { challenge })).json();
-  return { cookie: cookieOf(await post(app, 'verify', { challenge, totp: codeFrom(uri) })), uri };
+export async function signInNew(app: FastifyInstance, code: string, email: string, password: string, origin = ORIGIN): Promise<{ cookie: string; uri: string }> {
+  const from = { origin };
+  const { challenge } = (await post(app, 'sign-in', { code, email, password }, from)).json();
+  const { otpauthUri: uri } = (await post(app, 'enrol', { challenge }, from)).json();
+  return { cookie: cookieOf(await post(app, 'verify', { challenge, totp: codeFrom(uri) }, from)), uri };
 }

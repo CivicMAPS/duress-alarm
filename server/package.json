@@ -7,8 +7,10 @@
   },
   "scripts": {
     "start": "node src/main.ts",
-    "check": "tsc --noEmit",
-    "test": "vitest run"
+    "check": "tsc --noEmit && tsc --noEmit -p admin",
+    "build": "vite build admin",
+    "test": "vitest run",
+    "test:page": "vite build admin && playwright test --trace off"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",
@@ -18,10 +20,21 @@
     "pg": "8.23"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "lucide-react": "^1.98.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }

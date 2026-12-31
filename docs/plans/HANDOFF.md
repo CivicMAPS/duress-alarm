@@ -14,8 +14,9 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 | Task | State |
 |---|---|
-| 1 Server, database and separate clients | Started |
-| 2 to 12 | Not started |
+| 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 90 server tests, 12 browser tests |
+| 8 AWS stack (not deployed) | Started |
+| 9 to 12 Android app and end-to-end proof | Not started |
 
 ## Phone trial progress
 
