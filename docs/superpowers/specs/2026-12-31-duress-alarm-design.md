@@ -78,8 +78,7 @@ licensed for both products. It needs an officer number that matches in both.
 - Turning the link off during an alarm takes effect once that alarm ends.
 
 **Carried over from the CivicMAPS rebuild.** The owner decided these for that
-project in October and November 2026. They are proposed here and need the owner's
-confirmation for this app:
+project in October and November 2026, and confirmed them for this app on 31/12/2026:
 
 | Earlier decision | What it means here |
 |---|---|
@@ -96,10 +95,27 @@ on screen, so one press sequence may set off both apps. Linked, they must become
 one alarm even though each phone app starts its own. Not linked, both alarms may
 be raised. Test this with both apps installed before the pilot.
 
+## Screens and design system
+
+The app and administrator page follow the CivicMAPS Design System (owner,
+31/12/2026). Every screen is drawn in `docs/design/index.html`, waiting for the
+owner's approval. The colours, type and icons it uses are in the same folder.
+
+- Red is used only for a live alarm and the SOS button. Problems are amber.
+- The alarm banner uses the CivicMAPS Code 1 design: 76 px high on a phone,
+  changing between two reds every 900 ms, and solid red when the phone is set to
+  reduce motion.
+- The officer in trouble never sees a red or flashing screen.
+
 ## Signing on
 
 - Officers sign on with an account an administrator created. It holds their
   last name and officer number.
+- They enter their organisation's code, which the phone remembers, then their
+  email or officer number, and a password (my call).
+- One phone per officer. Signing on with another phone signs the first one off,
+  and the first phone says so (my call).
+- One role per account (my call).
 - **Signed on means active (confirmed by the owner).** Only signed-on phones show the SOS
   button and receive alarms. Officers sign off at the end of a shift.
 - Sign-on survives a restart once the phone has been unlocked. After 12 hours

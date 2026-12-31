@@ -5,7 +5,9 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 ## Position
 
 - Design approved by the owner on 31/12/2026: `docs/superpowers/specs/2026-12-31-duress-alarm-design.md`.
-- Working on the phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`.
+- Screens: all 36 are drawn in `docs/design/index.html` and need the owner's approval.
+- Next plan: `docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`. It needs the owner's review before any code is written.
+- Phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`. One short round is left.
 - Branch `claude/fervent-faraday-xv0iqv`, PR #1.
 
 ## Phone trial progress
@@ -23,18 +25,19 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 - Install in the personal profile. Only signed-on users receive alarms.
 - PlateWatch uses neither the "appear on top" nor the accessibility permission, so it does not prove those here. That is why the trial comes first.
-- The repository stays public (owner, 31/12/2026).
+- The repository stays public for now and goes private later (owner, 31/12/2026).
+- The decisions carried over from the CivicMAPS rebuild are confirmed for this app (owner, 31/12/2026).
+- The app follows the CivicMAPS Design System (owner, 31/12/2026).
 - The server runs on AWS like PlateWatch, as its own stack, with two server copies and a standby database (owner, 31/12/2026: "if suitable"). Firebase is used only for push.
 - Every primary feature works on its own. Linking to PlateWatch's Code 1 is an optional switch, off by default (owner, 31/12/2026), so products can be licensed alone or as a suite. Details in the design under "On its own, or with PlateWatch".
 - Clients are kept apart from the first version, one schema per client as in PlateWatch (author's call, told to the owner 31/12/2026).
 
 ## Waiting on the owner
 
-- Confirm the decisions carried over from the CivicMAPS rebuild (table in the design under "On its own, or with PlateWatch").
-- Whether this repository stays public, now that the product will be licensed. No licence file exists yet.
+- Approve the screens and the accounts and readiness plan, and choose how it is carried out.
+- AWS access to deploy a test server. The plan can be built without it, but not tried on a phone.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.
-- The go-ahead for the first real-app plan: server with separate clients, accounts, administrator page, sign-on, guided setup and readiness.
 - One S26 Ultra for the trial, and later a second.
 
 ## Traps
