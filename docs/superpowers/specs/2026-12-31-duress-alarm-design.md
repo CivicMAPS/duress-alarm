@@ -17,6 +17,8 @@ be tracked at any other time.
 - Show live positions, routes and arrival times only while an alarm is active.
 - Delete all location data when the alarm ends.
 - Install on a Samsung S26 Ultra (Android 17) and update itself over the air.
+- Work fully as a product by itself, and optionally as part of the CivicMAPS
+  suite (owner, 31/12/2026).
 
 ## Not in this version
 
@@ -31,6 +33,8 @@ be tracked at any other time.
 - A siren that gives away the officer in trouble.
 - A phone that silently stops being able to receive alarms.
 - Any location kept after an alarm, or collected outside one.
+- One client's officers seeing or receiving another client's alarms.
+- An alarm that waits for, or depends on, another CivicMAPS product.
 
 ## Who uses it
 
@@ -38,6 +42,44 @@ be tracked at any other time.
 - **Administrator (my call):** uses a small web page to create and disable
   accounts, see which phones are ready, and close an abandoned alarm.
   There is no self-registration.
+
+## On its own, or with PlateWatch
+
+**Owner, 31/12/2026:** every primary feature works without any other CivicMAPS
+product. Linking is an option, controlled by a switch. This lets each product be
+licensed alone or as a suite.
+
+**On its own (the default).** The app has its own accounts, administrator page,
+server, database and updates. It never needs PlateWatch to be installed.
+
+**Clients are kept apart (my call).** Each client organisation has its own
+officers, administrators, alarms and settings from the first version, because
+adding this later would mean rebuilding. As in PlateWatch, each client has its
+own database schema. An alarm never leaves its client.
+
+**Link to PlateWatch (my call on the details).** Each client's administrator has
+one switch, **off** by default. It needs an officer number that matches in both.
+
+| With the link on | What happens |
+|---|---|
+| Officer raises Code 1 in PlateWatch | The same alarm is raised here |
+| Officer raises an alarm here | A Code 1 appears for PlateWatch dispatch |
+| Officer cancels, or dispatch or an administrator closes it, in either | Both close |
+| Soft Code 1 (an unanswered hot-list pop-up) | Not passed on until it becomes a Code 1 |
+
+- The two servers talk to each other, not the two phone apps. Both use one alarm
+  ID, so an alarm is never doubled or sent round in a loop.
+- Each app raises its own alarm first and passes it on afterwards. If the link is
+  down, that alarm still works, the server keeps retrying, and administrators see
+  a warning.
+- Positions never cross the link. PlateWatch keeps a location trail for a Code 1
+  under its own rules; this app keeps none.
+- Turning the link off during an alarm takes effect once that alarm ends.
+
+**Volume-down x3 clash.** PlateWatch uses the same presses for Code 1 while it is
+on screen, so one press sequence may set off both apps. Linked, they must become
+one alarm even though each phone app starts its own. Not linked, both alarms may
+be raised. Test this with both apps installed before the pilot.
 
 ## Signing on
 
@@ -201,7 +243,7 @@ PlateWatch's setup is suitable with these changes, because a missed alarm costs 
 - **Server:** Node.js and PostgreSQL on ECS Fargate behind a load balancer, in
   `ap-southeast-2`, defined with CDK as in PlateWatch.
 - **Accounts:** held by our server, with hashed passwords and revocable
-  sessions. Administrators have a separate role.
+  sessions. Administrators have a separate role, within their own client only.
 - **Alarm state:** only the server changes it. Raise, acknowledge, cancel, send
   push, calculate ETAs, delete locations and manage accounts. Raise carries a
   client-generated ID so retries cannot create duplicates. The server confirms
@@ -283,7 +325,8 @@ committed.
 3. Raise, receive, acknowledge and cancel.
 4. Live map, routes, ETAs and location deletion.
 5. Over-the-air updates and release signing.
-6. Pilot with a small group, then tune trigger timing.
+6. Optional PlateWatch link. It also needs changes in PlateWatch.
+7. Pilot with a small group, then tune trigger timing.
 
 ## Needed from the owner
 
@@ -291,8 +334,8 @@ committed.
 - A free Firebase project, used only for push alerts.
 - A Google Maps key for this app; the existing billing account can be used.
 - At least two S26 Ultras for testing.
-- Confirmation that policy allows the app's accessibility and location
-  permissions in the personal profile.
+- Confirmation that policy allows the app's location permission in the personal
+  profile.
 
 Developer verification for directly installed apps is due to expand globally in
 2027. The owner should register as a verified developer before rollout.

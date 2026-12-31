@@ -25,13 +25,14 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - PlateWatch uses neither the "appear on top" nor the accessibility permission, so it does not prove those here. That is why the trial comes first.
 - The repository stays public (owner, 31/12/2026).
 - The server runs on AWS like PlateWatch, as its own stack, with two server copies and a standby database (owner, 31/12/2026: "if suitable"). Firebase is used only for push.
-- PlateWatch already has a Code 1 alarm (siren, live pin, location trail). Ask the owner how the two should relate before planning raise and receive.
+- Every primary feature works on its own. Linking to PlateWatch's Code 1 is an optional switch, off by default (owner, 31/12/2026), so products can be licensed alone or as a suite. Details in the design under "On its own, or with PlateWatch".
+- Clients are kept apart from the first version, one schema per client as in PlateWatch (author's call, told to the owner 31/12/2026).
 
 ## Waiting on the owner
 
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.
-- How this app and PlateWatch's Code 1 should relate.
+- The go-ahead for the first real-app plan: server with separate clients, accounts, administrator page, sign-on, guided setup and readiness.
 - One S26 Ultra for the trial, and later a second.
 
 ## Traps
@@ -43,6 +44,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Play Protect blocks apps opened from a file if they declare accessibility, notification listener or SMS access. `build-trial.sh` checks for this. Volume-down x3 uses a media session instead.
 - Install in the personal profile, not Secure Folder: the blue folder badge shows the difference.
 - From 2027 Google expands developer verification worldwide: apps installed outside Play must be registered to a verified developer. Do this before the pilot.
+- PlateWatch also uses volume-down x3 for Code 1 while on screen (`MainActivity.java`), so both apps may fire together. Untested.
 - Only `gh api` (REST) works, not `gh pr`.
 
 ## Build the trial
