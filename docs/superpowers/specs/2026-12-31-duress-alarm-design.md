@@ -58,7 +58,8 @@ adding this later would mean rebuilding. As in PlateWatch, each client has its
 own database schema. An alarm never leaves its client.
 
 **Link to PlateWatch (my call on the details).** Each client's administrator has
-one switch, **off** by default. It needs an officer number that matches in both.
+one switch, **off** by default. CivicMAPS makes it available only to clients
+licensed for both products. It needs an officer number that matches in both.
 
 | With the link on | What happens |
 |---|---|
@@ -75,6 +76,20 @@ one switch, **off** by default. It needs an officer number that matches in both.
 - Positions never cross the link. PlateWatch keeps a location trail for a Code 1
   under its own rules; this app keeps none.
 - Turning the link off during an alarm takes effect once that alarm ends.
+
+**Carried over from the CivicMAPS rebuild.** The owner decided these for that
+project in October and November 2026. They are proposed here and need the owner's
+confirmation for this app:
+
+| Earlier decision | What it means here |
+|---|---|
+| CivicMAPS sets what a client is licensed for; the client's administrator switches features on or off within that | Two levels of control, from the first version |
+| Code 1 always works, even while a client's service is under review | A licence problem never stops an alarm being raised, received or cancelled. It can only stop new accounts and optional extras |
+| Every client has its own separate staff accounts, even for the same person | No account, session or permission is shared between clients |
+| Client single sign-on preferred, otherwise CivicMAPS sign-in with a second factor | Our own sign-in first, with a second factor for administrators. Single sign-on is added when a client needs it |
+| Two named administrators per client, plus a separate recovery contact | The administrator page asks for the second administrator during setup |
+| Records follow each client's retention schedule, and a person approves each disposal | Alarm records are not deleted automatically. This does not apply to locations, which are always deleted when the alarm ends |
+| Aim for a separate environment per client, once cost is assessed | Start with a schema per client on shared servers, built so that a client can be moved to its own. Price both before deployment |
 
 **Volume-down x3 clash.** PlateWatch uses the same presses for Code 1 while it is
 on screen, so one press sequence may set off both apps. Linked, they must become
@@ -194,8 +209,8 @@ Several alarms can be active at once, listed newest first (my call).
   phones clear theirs. A scheduled sweep catches anything missed.
 - Coordinates must never appear in logs, crash reports, push messages or
   backups.
-- Kept: who raised it, start and end times, reason, who acknowledged and when.
-  Kept for 12 months (my call; your records policy takes precedence).
+- Kept: who raised it, start and end times, reason, who acknowledged and when,
+  for as long as the client's retention schedule says.
 - Google receives coordinates to calculate routes, under its own terms.
 
 ## Approaches considered
@@ -245,8 +260,10 @@ PlateWatch's setup is suitable with these changes, because a missed alarm costs 
 - **Accounts:** held by our server, with hashed passwords and revocable
   sessions. Administrators have a separate role, within their own client only.
 - **Alarm state:** only the server changes it. Raise, acknowledge, cancel, send
-  push, calculate ETAs, delete locations and manage accounts. Raise carries a
-  client-generated ID so retries cannot create duplicates. The server confirms
+  push, calculate ETAs, delete locations and manage accounts. Raise carries an
+  ID made by the phone so retries cannot create duplicates. The server matches it
+  only against that officer's own alarms. A bad or reused ID never causes a
+  refusal: the alarm is raised under a new one (a PlateWatch lesson). The server confirms
   an alarm only once it is saved.
 - **Live connection:** a WebSocket from each signed-on phone. PostgreSQL
   `LISTEN/NOTIFY` carries changes between the two server copies.

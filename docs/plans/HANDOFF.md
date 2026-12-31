@@ -30,6 +30,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Waiting on the owner
 
+- Confirm the decisions carried over from the CivicMAPS rebuild (table in the design under "On its own, or with PlateWatch").
+- Whether this repository stays public, now that the product will be licensed. No licence file exists yet.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.
 - The go-ahead for the first real-app plan: server with separate clients, accounts, administrator page, sign-on, guided setup and readiness.
@@ -45,6 +47,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Install in the personal profile, not Secure Folder: the blue folder badge shows the difference.
 - From 2027 Google expands developer verification worldwide: apps installed outside Play must be registered to a verified developer. Do this before the pilot.
 - PlateWatch also uses volume-down x3 for Code 1 while on screen (`MainActivity.java`), so both apps may fire together. Untested.
+- The AWS organisation has refused restoring a database from a snapshot (PlateWatch, 21/12/2026). The server plan must prove that old positions do not return after a restore, so sort out that permission first.
 - Only `gh api` (REST) works, not `gh pr`.
 
 ## Build the trial
