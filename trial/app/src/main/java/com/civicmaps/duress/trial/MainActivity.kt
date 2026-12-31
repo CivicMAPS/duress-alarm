@@ -20,6 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +56,7 @@ private fun TrialScreen() {
     var states by remember { mutableStateOf(setupItems.map { it.isOn(context) }) }
     var log by remember { mutableStateOf(TrialLog.of(context).lines()) }
     var running by remember { mutableStateOf(TrialService.running) }
+    var screenOff by remember { mutableStateOf(TrialService.screenOffMethod) }
     // Settings change outside the app, so look again every second while it is on screen.
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -62,6 +64,7 @@ private fun TrialScreen() {
                 states = setupItems.map { it.isOn(context) }
                 log = TrialLog.of(context).lines()
                 running = TrialService.running
+                screenOff = TrialService.screenOffMethod
                 delay(1000)
             }
         }
@@ -105,6 +108,19 @@ private fun TrialScreen() {
         item {
             Button(onClick = { TrialService.triggerIn15Seconds(context) }, enabled = running) {
                 Text("Siren in 15 seconds")
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Experimental: screen-off method", Modifier.weight(1f))
+                Switch(
+                    checked = screenOff,
+                    enabled = running,
+                    onCheckedChange = {
+                        TrialService.screenOffMethod = it
+                        screenOff = TrialService.screenOffMethod
+                    },
+                )
             }
         }
         item { Heading("Log") }

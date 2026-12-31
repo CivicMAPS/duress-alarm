@@ -26,6 +26,7 @@ class TrialService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var siren: Siren
     private lateinit var wakeLock: PowerManager.WakeLock
+    private lateinit var screenOff: ScreenOffVolume
     private var button: SosButton? = null
     private var banner: AlarmBanner? = null
 
@@ -54,6 +55,7 @@ class TrialService : Service() {
         } else {
             trialLog("SOS button not shown: \"Appear on top\" is off")
         }
+        screenOff = ScreenOffVolume(this) { onTrigger("volume-media-session") }
         instance = this
         trialLog("service started")
     }
@@ -61,11 +63,13 @@ class TrialService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onDestroy() {
+        screenOffMethod = false
         instance = null
         if (siren.sounding) endAlarm("service stopped")
         handler.removeCallbacksAndMessages(null)
         if (wakeLock.isHeld) wakeLock.release()
         button?.hide()
+        screenOff.disable()
         trialLog("service stopped")
         super.onDestroy()
     }
@@ -184,6 +188,15 @@ class TrialService : Service() {
         private var instance: TrialService? = null
 
         val running get() = instance != null
+        /** Off again whenever the service restarts. */
+        var screenOffMethod = false
+            get() = field && running
+            set(value) {
+                val service = instance ?: return
+                field = value
+                if (value) service.screenOff.enable() else service.screenOff.disable()
+            }
+
         val alarming get() = instance?.siren?.sounding == true
 
         fun start(context: Context) {
