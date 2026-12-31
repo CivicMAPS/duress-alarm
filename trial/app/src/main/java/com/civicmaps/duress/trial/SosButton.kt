@@ -10,7 +10,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.TextView
 import android.widget.Toast
@@ -20,8 +19,8 @@ import android.widget.Toast
 class SosButton(context: Context, private val onHold: () -> Unit) {
     private val windows = context.getSystemService(WindowManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
-    private val hold = HoldDetector(slopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat())
     private val size = (72 * context.resources.displayMetrics.density).toInt()
+    private val hold = HoldDetector.forButton(size)
 
     private val place = WindowManager.LayoutParams(
         size, size,
@@ -81,7 +80,7 @@ class SosButton(context: Context, private val onHold: () -> Unit) {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     hold.onUp()
                     handler.removeCallbacks(poll)
-                    if (hold.dragging && !fired) view.context.trialLog("SOS button moved, so no alarm")
+                    if (hold.dragging && !fired) view.context.trialLog("SOS button dragged for ${event.eventTime - event.downTime} ms, so no alarm")
                     if (event.actionMasked == MotionEvent.ACTION_UP && !fired && !hold.dragging) {
                         Toast.makeText(view.context, "Hold for SOS", Toast.LENGTH_SHORT).show()
                     }

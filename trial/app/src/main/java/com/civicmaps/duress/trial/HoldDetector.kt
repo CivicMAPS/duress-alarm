@@ -35,4 +35,9 @@ class HoldDetector(private val holdMs: Long = 1000, private val slopPx: Float) {
         downAt = null
         return true
     }
+
+    companion object {
+        /** A thumb rolls as it presses, so only leaving the button's own radius counts as a drag. */
+        fun forButton(sizePx: Int) = HoldDetector(slopPx = sizePx / 2f)
+    }
 }

@@ -8,12 +8,14 @@ import android.content.pm.PackageInstaller
 import java.io.IOException
 
 private const val UPDATE_ASSET = "update.apk"
+private val gate = UpdateGate()
 
 /** Installs the newer version carried inside this one, asking Android to do it without a tap. */
 class Updater(private val context: Context) {
     val available get() = context.assets.list("").orEmpty().contains(UPDATE_ASSET)
 
     fun installBundledUpdate() {
+        if (!gate.tryStart()) return context.trialLog("update already requested")
         context.trialLog("update requested")
         try {
             val installer = context.packageManager.packageInstaller
@@ -33,8 +35,10 @@ class Updater(private val context: Context) {
                 session.commit(result.intentSender)
             }
         } catch (e: IOException) {
+            gate.finish()
             context.trialLog("update failed: ${e.message}")
         } catch (e: SecurityException) {
+            gate.finish()
             context.trialLog("update refused: ${e.message}")
         }
     }
@@ -49,9 +53,12 @@ class InstallResultReceiver : BroadcastReceiver() {
                     ?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
             PackageInstaller.STATUS_SUCCESS -> context.trialLog("update installed")
-            else -> context.trialLog(
-                "update failed ($status): ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}",
-            )
+            else -> {
+                gate.finish()
+                context.trialLog(
+                    "update failed ($status): ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}",
+                )
+            }
         }
     }
 }

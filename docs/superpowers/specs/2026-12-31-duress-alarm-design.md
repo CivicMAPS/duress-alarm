@@ -76,7 +76,8 @@ app is open. The app still reads location only during an alarm.
 ## Raising an alarm
 
 1. **Floating SOS button:** press and hold for one second (my call). It can be
-   dragged to any edge. A tap does nothing except show "Hold for SOS".
+   dragged to any edge. A tap does nothing except show "Hold for SOS". A thumb
+   rolling inside the button still counts as a hold (phone trial).
 2. **Volume-down x3:** three separate presses within 1.5 seconds. Holding the
    key does not count. Volume still changes normally.
 
@@ -85,6 +86,8 @@ likely; the timing will be tuned during the pilot.
 
 The alarm is sent immediately and never waits for a location fix. If there is no
 fix yet, colleagues see "Locating" and the pin appears as soon as one exists.
+First fixes can be hundreds of metres out (phone trial), so the pin shows its
+accuracy circle and keeps improving.
 
 ### On the officer's own phone
 
@@ -245,7 +248,8 @@ Whichever path arrives first raises the alarm; the alarm ID prevents doubles.
 3. The app checks at sign-on and every six hours, verifies the checksum, and
    installs. It never installs during an active alarm.
 4. Android permits an app to update itself without a tap when conditions are
-   met. If Android asks anyway, the officer gets a one-tap prompt.
+   met, once every 30 seconds. If Android asks anyway, the officer gets a
+   one-tap prompt. Only one request runs at a time.
 5. The app restarts its service after updating.
 
 An administrator can set a minimum version; older phones show **Not ready**.

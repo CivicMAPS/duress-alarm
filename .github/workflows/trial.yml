@@ -36,4 +36,4 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: duress-trial-apk
-          path: trial/build/duress-trial-v1.apk
+          path: trial/build/duress-trial-v*.apk

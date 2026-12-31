@@ -108,7 +108,13 @@ private fun TrialScreen(activity: Activity) {
         item { Heading("2. Test") }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { TrialService.start(context) }, enabled = !running) { Text("Start") }
+                Button(
+                    onClick = {
+                        context.trialLog("Start pressed")
+                        TrialService.start(context)
+                    },
+                    enabled = !running,
+                ) { Text("Start") }
                 OutlinedButton(onClick = { TrialService.stop(context) }, enabled = running) { Text("Stop") }
             }
         }
@@ -131,7 +137,7 @@ private fun TrialScreen(activity: Activity) {
             }
         }
         if (updater.available) {
-            item { Button(onClick = updater::installBundledUpdate) { Text("Install version 2") } }
+            item { Button(onClick = updater::installBundledUpdate) { Text("Install version ${versionName(context).toInt() + 1}") } }
         }
         item { Heading("Log") }
         item {

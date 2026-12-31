@@ -1,24 +1,28 @@
 #!/bin/bash
-# Builds build/duress-trial-v1.apk, which carries version 2 inside it for the self-update test.
+# Builds build/duress-trial-v$FIRST.apk, which carries version $NEXT inside it for the self-update test.
 # Both must be signed with the same key, so always build them together with this script.
 set -euo pipefail
 cd "$(dirname "$0")"
+# Raise FIRST by two for each new trial, so it installs over the last one's update.
+FIRST=3
+NEXT=$((FIRST + 1))
+OUT=build/duress-trial-v$FIRST.apk
 ASSET=app/src/main/assets/update.apk
 APK=app/build/outputs/apk/debug/app-debug.apk
 trap 'rm -f "$ASSET"' EXIT
 
 rm -f "$ASSET"
-./gradlew assembleDebug -PtrialVersion=2 "$@"
+./gradlew assembleDebug -PtrialVersion="$NEXT" "$@"
 mkdir -p "$(dirname "$ASSET")" build
 cp "$APK" "$ASSET"
-./gradlew assembleDebug -PtrialVersion=1 "$@"
-cp "$APK" build/duress-trial-v1.apk
+./gradlew assembleDebug -PtrialVersion="$FIRST" "$@"
+cp "$APK" "$OUT"
 
 # Check what was built instead of trusting it.
 TOOLS="$ANDROID_HOME/build-tools/37.0.0"
 CHECK=$(mktemp -d)
 trap 'rm -f "$ASSET"; rm -rf "$CHECK"' EXIT
-unzip -q build/duress-trial-v1.apk assets/update.apk -d "$CHECK"
+unzip -q "$OUT" assets/update.apk -d "$CHECK"
 check() {
   local info signer
   info=$("$TOOLS/aapt2" dump badging "$1" | sed -n 1p)
@@ -33,7 +37,7 @@ check() {
   echo "$signer" > "$CHECK/signer$2"
   echo "version $2 signed by $signer"
 }
-check build/duress-trial-v1.apk 1
-check "$CHECK/assets/update.apk" 2
-cmp "$CHECK/signer1" "$CHECK/signer2" || { echo "The signing keys differ" >&2; exit 1; }
-ls -l build/duress-trial-v1.apk
+check "$OUT" "$FIRST"
+check "$CHECK/assets/update.apk" "$NEXT"
+cmp "$CHECK/signer$FIRST" "$CHECK/signer$NEXT" || { echo "The signing keys differ" >&2; exit 1; }
+ls -l "$OUT"
