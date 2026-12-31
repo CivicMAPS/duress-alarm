@@ -1,0 +1,9 @@
+*
+!server
+!docs/design/civicmaps-tokens.css
+!docs/design/fonts
+server/node_modules
+server/dist-admin
+server/test
+server/test-results
+server/playwright.config.ts

@@ -15,8 +15,9 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | Task | State |
 |---|---|
 | 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 90 server tests, 12 browser tests |
-| 8 AWS stack (not deployed) | Started |
-| 9 to 12 Android app and end-to-end proof | Not started |
+| 8 AWS stack | Done, 12 tests. **Not deployed**: needs the owner's word and AWS access. About US$126 a month (`deploy/aws/README.md`) |
+| 9 Android app and design system | Started |
+| 10 to 12 Android app and end-to-end proof | Not started |
 
 ## Phone trial progress
 

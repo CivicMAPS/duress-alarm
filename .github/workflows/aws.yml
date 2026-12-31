@@ -1,0 +1,59 @@
+name: AWS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ['deploy/aws/**', 'server/**', 'docs/design/**', '.dockerignore', '.github/workflows/aws.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stack:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/aws
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: deploy/aws/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+  image:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: duress
+          POSTGRES_PASSWORD: duress
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U duress" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker build -f server/Dockerfile -t duress-server .
+      - name: Start it, then check it answers, serves the page and does not run as root
+        run: |
+          docker run -d --name duress --network host \
+            -e DATABASE_URL=postgres://duress:duress@localhost:5432/duress \
+            -e DURESS_PUBLIC_URL=https://duress.example.com \
+            -e DURESS_SECRET_KEY="$(openssl rand -hex 32)" duress-server
+          for i in $(seq 30); do curl -fs localhost:8787/api/health && break; sleep 1; done
+          curl -fs localhost:8787/api/health
+          curl -fs localhost:8787/ | grep -q 'CivicMAPS Duress Alarm'
+          test "$(docker exec duress id -u)" != 0
+          docker exec duress node src/cli.ts list-clients
+      - if: failure()
+        run: docker logs duress
