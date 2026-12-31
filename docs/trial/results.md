@@ -34,18 +34,18 @@ Version 7 drops it. The media session method, which fired with the screen off in
 
 ## Round 2 (31/12/2026, version 7, then its version 8 update)
 
-Taken from the app's log. The owner's notes have not been received.
+Taken from the app's log. Includes the owner's answers.
 
 | What | Result |
 |---|---|
 | Install in the personal profile | **Works.** The app reports it is in the personal profile, and every setting it can check is on |
 | Volume-down x3 | **4 out of 4**: three with the screen off, one with it on. All 12 presses were seen. Not tested: a long sleep, other apps, music, calls, camera |
-| SOS button | 3 alarms, and 6 presses read as drags (0.4 to 1.8 s). The log cannot tell deliberate drags from failed holds |
+| SOS button | 3 alarms. The 6 drags were deliberate: the owner was checking the button moves on top of other apps. No failed hold reported |
 | Siren | Player active at full alarm volume in all 3 alarms that lasted long enough to check |
 | Low alarm volume, Do Not Disturb | **Not tested**: volume was at maximum and Do Not Disturb off. The first "Siren in 15 seconds" was cancelled when another alarm ended first, which is by design. The log ends before the second was due |
 | Location | Screen on: 5 m, 26 m and 44 m. Off or locked: 4 m, 16 m and 265 m. All in 0.7 to 1.2 s |
 | Self-update | Installed, and the app was never asked to show a tap |
-| Service back after the update | **No.** It stayed off until Start was pressed, 27 seconds after the request. The new version never logged Android's "you were updated" message. Cause unknown |
+| Service back after the update | **No.** It stayed off until Start was pressed, 27 seconds after the request. The owner saw no message and did not close the app. The new version never logged Android's "you were updated" message. Cause unknown |
 
 Version 9 logs why Android started the app and why it last ended, and checks for five minutes after an update that the service is running.
 
