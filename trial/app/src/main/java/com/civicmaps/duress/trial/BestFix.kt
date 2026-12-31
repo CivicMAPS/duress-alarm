@@ -1,14 +1,16 @@
 package com.civicmaps.duress.trial
 
-/** Picks out the first location fix, then only those at least a fifth more accurate than the best so far. */
+/** Picks out the first location fix from each source, then only those at least a fifth more accurate. */
 class BestFix {
-    var best: Float? = null
-        private set
+    private val best = sortedMapOf<String, Float>()
 
-    fun improves(accuracy: Float): Boolean {
-        val previous = best
+    fun improves(source: String, accuracy: Float): Boolean {
+        val previous = best[source]
         if (previous != null && accuracy > previous * 0.8f) return false
-        best = accuracy
+        best[source] = accuracy
         return true
     }
+
+    override fun toString() =
+        if (best.isEmpty()) "no fresh fix" else best.entries.joinToString { "${it.key} ${it.value.toInt()} m" }
 }

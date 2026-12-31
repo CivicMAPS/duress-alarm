@@ -12,7 +12,6 @@ class VolumeGuardTest {
                 if (!blocked) field = value
             }
         override val max = 15
-        override val min = 1
     }
     private val saved = object : SavedVolume {
         override var value: Int? = null
@@ -41,15 +40,6 @@ class VolumeGuardTest {
         g.restore()
         assertEquals(3, v.level)
         assertNull(saved.value)
-    }
-
-    /** The locked test turns the volume down, sounds the siren, then puts the tester's level back. */
-    @Test fun sirenInsideAQuietTestGoesBackToQuietThenOriginal() {
-        val quiet = VolumeGuard(v, object : SavedVolume { override var value: Int? = null })
-        quiet.lower(); assertEquals(1, v.level)
-        g.raise(); assertEquals(15, v.level)
-        g.restore(); assertEquals(1, v.level)
-        quiet.restore(); assertEquals(3, v.level)
     }
 
     @Test fun restoreWithoutRaiseDoesNothing() {

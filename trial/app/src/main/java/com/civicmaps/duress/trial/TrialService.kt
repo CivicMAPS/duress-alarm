@@ -9,6 +9,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -31,13 +32,19 @@ class TrialService : Service() {
         { task, delay -> handler.postDelayed(task, delay) }, handler::removeCallbacks,
     ) { onTrigger("timer") }
     private lateinit var siren: Siren
-    private lateinit var quiet: VolumeGuard
-    private var lockedTest = false
     private lateinit var wakeLock: PowerManager.WakeLock
     private lateinit var volumeKeys: VolumeKeys
     private val locations by lazy { getSystemService(LocationManager::class.java) }
     private var fixes: LocationListener? = null
     private var bestFix = BestFix()
+    private val testingLocation get() = fixes != null && !siren.sounding
+    private var satellites = "none reported"
+    private val satelliteWatch = object : GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(status: GnssStatus) {
+            val used = (0 until status.satelliteCount).count(status::usedInFix)
+            satellites = "${status.satelliteCount} seen, $used used"
+        }
+    }
     private var button: SosButton? = null
     private var banner: AlarmBanner? = null
 
@@ -62,8 +69,10 @@ class TrialService : Service() {
         startForeground(RUNNING_ID, runningNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         // Only now: Android 17 ignores volume changes from the background without a foreground service.
         guard.restore()
-        quiet = VolumeGuard.of(this, "quiet-test")
-        quiet.restore()
+        // Versions 13 to 16 had a test that turned the volume down. Undo it if one was cut short.
+        VolumeGuard.of(this, "quiet-test").restore()
+        val volume = getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM)
+        trialLog("alarm volume $volume")
         if (Settings.canDrawOverlays(this)) {
             button = SosButton(this) { onTrigger("sos-button") }.also { it.show() }
         } else {
@@ -81,8 +90,8 @@ class TrialService : Service() {
         volumeKeysOn = false
         instance = null
         if (siren.sounding) endAlarm("service stopped")
+        endLocationTest("service stopped")
         handler.removeCallbacksAndMessages(null)
-        quiet.restore()
         if (wakeLock.isHeld) wakeLock.release()
         button?.hide()
         volumeKeys.disable()
@@ -96,6 +105,7 @@ class TrialService : Service() {
             return
         }
         trialLog("TRIGGER from $source")
+        endLocationTest("alarm")
         wakeLock.acquire(ALARM_MS + 10_000)
         siren.start()
         if (Settings.canDrawOverlays(this)) {
@@ -172,28 +182,25 @@ class TrialService : Service() {
         if (wakeLock.isHeld) wakeLock.release()
         val volume = getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM)
         trialLog("alarm ended: $reason, alarm volume back to $volume")
-        if (lockedTest) finishLockedTest()
     }
 
-    /** Siren from a low alarm volume, then a full-length alarm, then the service goes off and must come back, untouched. */
-    private fun beginLockedTest() {
-        lockedTest = true
-        quiet.lower()
-        val audio = getSystemService(AudioManager::class.java)
-        trialLog("locked test: started, alarm volume turned down to ${audio.getStreamVolume(AudioManager.STREAM_ALARM)}")
-        wakeLock.acquire(60_000)
-        countdown.start(30_000)
+    /** The alarm's location request without the siren, so it can run long enough for GPS to settle. */
+    private fun beginLocationTest() {
+        trialLog("location test: started, ${powerSaving()}")
+        wakeLock.acquire(LOCATION_TEST_MS + 10_000)
+        findLocation()
+        handler.postDelayed(locationTestOver, LOCATION_TEST_MS)
     }
 
-    private fun finishLockedTest() {
-        lockedTest = false
-        quiet.restore()
-        wakeLock.acquire(60_000)
-        handler.postDelayed({
-            trialLog("locked test: switching the service off, the timed check should bring it back")
-            UpdateWatch.begin(applicationContext)
-            stopSelf()
-        }, 5_000)
+    private val locationTestOver = Runnable { endLocationTest("time limit") }
+
+    private fun endLocationTest(reason: String) {
+        if (!testingLocation) return
+        handler.removeCallbacks(locationTestOver)
+        trialLog("location test ended: $reason")
+        stopLocation()
+        startForeground(RUNNING_ID, runningNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        // The wake lock runs out by itself: a waiting siren may be sharing it.
     }
 
     private fun showOnLockScreen() {
@@ -217,6 +224,7 @@ class TrialService : Service() {
     private fun findLocation() {
         val started = SystemClock.elapsedRealtime()
         bestFix = BestFix()
+        satellites = "none reported"
         try {
             startForeground(
                 RUNNING_ID, runningNotification(),
@@ -225,7 +233,7 @@ class TrialService : Service() {
             val listener = object : LocationListener {
                 override fun onLocationChanged(fix: Location) {
                     // A fix from before the trigger proves nothing about background access.
-                    if (fix.elapsedRealtimeMillis < started || !bestFix.improves(fix.accuracy)) return
+                    if (fix.elapsedRealtimeMillis < started || !bestFix.improves(fix.provider.orEmpty(), fix.accuracy)) return
                     val seconds = (SystemClock.elapsedRealtime() - started) / 1000.0
                     trialLog(
                         String.format(
@@ -243,6 +251,7 @@ class TrialService : Service() {
             for (provider in listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER)) {
                 locations.requestLocationUpdates(provider, request, mainExecutor, listener)
             }
+            locations.registerGnssStatusCallback(mainExecutor, satelliteWatch)
         } catch (e: RuntimeException) {
             trialLog("location failed: ${e.javaClass.simpleName}")
         }
@@ -251,7 +260,8 @@ class TrialService : Service() {
     private fun stopLocation() {
         fixes?.let {
             locations.removeUpdates(it)
-            if (bestFix.best == null) trialLog("no fresh location fix before the alarm ended")
+            locations.unregisterGnssStatusCallback(satelliteWatch)
+            trialLog("best location: $bestFix, satellites: $satellites")
         }
         fixes = null
     }
@@ -275,6 +285,7 @@ class TrialService : Service() {
         private const val RUNNING_ID = 1
         private const val ALARM_ID = 2
         private const val ALARM_MS = 20_000L
+        private const val LOCATION_TEST_MS = 60_000L
 
         // Set in onCreate and cleared in onDestroy, so it never outlives the service.
         @SuppressLint("StaticFieldLeak")
@@ -325,8 +336,8 @@ class TrialService : Service() {
             else service.onTrigger(source)
         }
 
-        fun startLockedTest() {
-            instance?.takeUnless { it.lockedTest || it.siren.sounding }?.beginLockedTest()
+        fun startLocationTest() {
+            instance?.takeUnless { it.fixes != null || it.siren.sounding }?.beginLocationTest()
         }
 
         /** Gives the tester time to leave the app or lock the phone. */

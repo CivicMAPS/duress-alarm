@@ -98,6 +98,24 @@ The locked test's alarm was stopped by hand after 10 s, and **Install version 14
 
 Version 15 opens the alarm screen itself if Android has not within 1.5 s, logs power saving at each alarm, and asks for GPS as well as Android's combined location. Android's power saving can switch location off or limit it when the screen is off or the app is in the background.
 
+## Round 6 (31/12/2026, version 15, then its version 16 update)
+
+Taken from the app's log only.
+
+| What | Result |
+|---|---|
+| Timed check after an update | **Works on its own.** Android force-stopped the app for the update and sent no update message. The check restarted the service about 5 s after the install, before the app was opened |
+| Timed check after the service was switched off | **Works.** Back after 10 s with the screen off. The log was shared before a second try could finish |
+| Alarm screen over the lock | Appeared 0.5 s after volume-down x3 with the screen off, without the new fallback. The one miss in round 5 is still unexplained |
+| Location | 300 m from Android's combined location after 0.7 s, twice. Both alarms were stopped within 4 s, so GPS had no time to answer |
+| Power saving | Off, with no location limit, so it does not explain the 300 m |
+
+Location is not a blocker: round 1 had fixes of 4 m and 16 m with the phone locked.
+
+Version 17 replaces the locked test with a silent one-minute location test that also counts satellites, restarts the service after a phone restart, and logs the alarm volume at each start.
+
+**The trial has answered the questions that could have changed the design.** Not tested: long sleep, music, camera and phone calls. These move to the real app's phone tests.
+
 ## What this changes in the real app
 
 - Holding SOS must tolerate a rolling thumb. Only leaving the button counts as a drag.
@@ -107,5 +125,5 @@ Version 15 opens the alarm screen itself if Android has not within 1.5 s, logs p
 - Do not declare accessibility, notification listener or SMS access: Play Protect would block the install.
 - An update can force-stop the app and lose Android's "you were updated" message, leaving the officer unprotected without knowing. Remember that the officer is signed on, and restore the service from exact alarms and on opening. Check independently that the service is running, and have the server flag a signed-on phone that goes quiet.
 - Check that the alarm screen really appeared, and open it directly if not.
-- Readiness must check power saving, once round 6 shows what it does to location.
+- Readiness must check power saving. Android can limit location with it on; the trial only ran with it off.
 - Only one update request at a time, and never two within 30 seconds.

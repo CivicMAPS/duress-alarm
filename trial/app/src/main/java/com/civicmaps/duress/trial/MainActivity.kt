@@ -142,8 +142,8 @@ private fun TrialScreen(activity: Activity) {
             }
         }
         item {
-            Button(onClick = { TrialService.startLockedTest() }, enabled = running) {
-                Text("Locked test: lock the phone, leave it 3 minutes")
+            Button(onClick = { TrialService.startLocationTest() }, enabled = running) {
+                Text("Location test: silent, 1 minute")
             }
         }
         if (updater.available) {

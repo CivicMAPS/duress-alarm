@@ -4,11 +4,18 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
-/** Runs in the new version straight after an update, and tries to bring the SOS button back. */
+/** Tries to bring the SOS button back after an update, or once the phone is unlocked after a restart. */
 class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        context.trialLog("updated to version ${versionName(context)}")
-        TrialService.restore(context, "update message")
+        when (intent.action) {
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                context.trialLog("updated to version ${versionName(context)}")
+                TrialService.restore(context, "update message")
+            }
+            Intent.ACTION_BOOT_COMPLETED -> {
+                context.trialLog("phone restarted")
+                TrialService.restore(context, "phone restart")
+            }
+        }
     }
 }

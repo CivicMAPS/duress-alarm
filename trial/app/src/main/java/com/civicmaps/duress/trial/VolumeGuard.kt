@@ -7,7 +7,6 @@ import androidx.core.content.edit
 interface AlarmVolume {
     var level: Int
     val max: Int
-    val min: Int
 }
 
 interface SavedVolume {
@@ -16,13 +15,9 @@ interface SavedVolume {
 
 /** Changes the alarm volume and puts the tester's own level back, even after a crash. */
 class VolumeGuard(private val volume: AlarmVolume, private val saved: SavedVolume) {
-    fun raise() = change(volume.max)
-
-    fun lower() = change(volume.min)
-
-    private fun change(level: Int) {
+    fun raise() {
         if (saved.value == null) saved.value = volume.level
-        volume.level = level
+        volume.level = volume.max
     }
 
     fun restore() {
@@ -43,7 +38,6 @@ class VolumeGuard(private val volume: AlarmVolume, private val saved: SavedVolum
                         get() = audio.getStreamVolume(AudioManager.STREAM_ALARM)
                         set(value) = audio.setStreamVolume(AudioManager.STREAM_ALARM, value, 0)
                     override val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-                    override val min = audio.getStreamMinVolume(AudioManager.STREAM_ALARM)
                 },
                 object : SavedVolume {
                     // commit: the value must reach the disk before the volume changes.
