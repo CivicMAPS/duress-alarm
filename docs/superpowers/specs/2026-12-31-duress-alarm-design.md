@@ -173,29 +173,47 @@ alerts, the volume trigger and the siren still need proving for this app.
 | **Native Android (Kotlin, Compose): chosen** | Direct control of the overlay, volume keys, siren and background services, where the risk lies. |
 | Cross-platform (Expo, Flutter) | Eases a later iPhone version, but every critical part would be native code anyway. |
 
-**What runs behind it (my call)**
+**What runs behind it (owner, 31/12/2026: AWS like PlateWatch, if suitable)**
 
 | Option | Trade-off |
 |---|---|
-| **Google Firebase: chosen** | Sign-on, push and live data in one managed service. |
-| Own server | More control over hosting, but Android push still goes through Google, and someone must run it around the clock. |
+| **AWS, same building blocks as PlateWatch: chosen** | Known setup, deploy process and signing, hosted in Sydney. We build the live connection ourselves. |
+| Google Firebase | Live data built in, but a second platform to run, secure and pay for. |
+
+PlateWatch's setup is suitable with these changes, because a missed alarm costs more than a missed plate:
+
+| PlateWatch today | Duress alarm |
+|---|---|
+| One server copy | Two at all times, in separate data centres |
+| Standby database optional, off by default | Standby database always on |
+| No push alerts | Google push (FCM), the standard way to wake a sleeping Android phone |
+| Shared by one app | Its own stack, database and keys, so work on either app cannot stop the other |
 
 ## How it fits together
 
 - **App:** `minSdk` 36, `targetSdk` 37. Trigger detection, alarm state,
   alerting, location sharing, map, readiness and updating are separate units,
   so the logic is testable without a phone.
-- **Firebase Authentication:** accounts; administrators carry a custom claim.
-- **Realtime Database:** officers, alarms, acknowledgements, live positions.
-  Security rules enforce the visibility above. Automatic backups must exclude
-  live positions or remain off.
-- **Cloud Functions:** the only writer of alarm state. Raise, acknowledge,
-  cancel, send push, calculate ETAs, delete locations, manage accounts. Raise
-  carries a client-generated ID so retries cannot create duplicates.
+- **Server:** Node.js and PostgreSQL on ECS Fargate behind a load balancer, in
+  `ap-southeast-2`, defined with CDK as in PlateWatch.
+- **Accounts:** held by our server, with hashed passwords and revocable
+  sessions. Administrators have a separate role.
+- **Alarm state:** only the server changes it. Raise, acknowledge, cancel, send
+  push, calculate ETAs, delete locations and manage accounts. Raise carries a
+  client-generated ID so retries cannot create duplicates. The server confirms
+  an alarm only once it is saved.
+- **Live connection:** a WebSocket from each signed-on phone. PostgreSQL
+  `LISTEN/NOTIFY` carries changes between the two server copies.
+- **Live positions:** one row per person in an unlogged table, overwritten each
+  time and deleted when the alarm ends. PostgreSQL empties unlogged tables when
+  a backup is restored, so old positions cannot come back. The server plan must
+  prove this on a restored copy.
+- **Push:** a Firebase project used only for FCM. Messages carry the alarm ID
+  and nothing about the officer or place.
 - **Google Maps SDK** draws the map. The **Routes API** is called only from the
   server, so its key is never in the app. ETAs refresh at most every 30 seconds
   per responder to limit cost.
-- **Firebase Hosting:** the administrator page.
+- **Administrator page:** served by the same server.
 
 Positions update about every 3 seconds during an alarm.
 
@@ -222,8 +240,8 @@ Whichever path arrives first raises the alarm; the alarm ID prevents doubles.
 ## Over-the-air updates
 
 1. A version tag in GitHub builds, tests and signs the APK.
-2. The APK, its version and its checksum go to Firebase Storage, readable only
-   by signed-on officers.
+2. The APK, named by its checksum, then the version file go to a private S3
+   bucket. The server passes them only to signed-on officers.
 3. The app checks at sign-on and every six hours, verifies the checksum, and
    installs. It never installs during an active alarm.
 4. Android permits an app to update itself without a tap when conditions are
@@ -231,7 +249,8 @@ Whichever path arrives first raises the alarm; the alarm ID prevents doubles.
 5. The app restarts its service after updating.
 
 An administrator can set a minimum version; older phones show **Not ready**.
-The signing key lives in GitHub's encrypted secrets with an offline backup.
+The signing key is new for this app and lives in AWS Secrets Manager, read by
+GitHub through a short-lived role as in PlateWatch, with an offline backup.
 **Losing it means every phone must be reinstalled by hand.** It must never be
 committed.
 
@@ -259,8 +278,9 @@ committed.
 
 ## Needed from the owner
 
-- A Firebase project on the pay-as-you-go plan, and its server region.
-- A Google Maps billing account.
+- Access to deploy a separate stack in the PlateWatch AWS account.
+- A free Firebase project, used only for push alerts.
+- A Google Maps key for this app; the existing billing account can be used.
 - At least two S26 Ultras for testing.
 - Confirmation that policy allows the app's accessibility and location
   permissions in the personal profile.

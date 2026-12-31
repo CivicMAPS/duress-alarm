@@ -23,7 +23,7 @@
 
 ## Not covered by this trial
 
-Push delivery, overnight idle and the live connection need the Firebase project. They are tested in the raise-and-receive plan, before any pilot.
+Push delivery, overnight idle and the live connection need the server. They are tested in the raise-and-receive plan, before any pilot.
 
 ## Review Focus
 

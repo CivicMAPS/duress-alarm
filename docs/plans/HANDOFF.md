@@ -23,11 +23,13 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 - Install in the personal profile. Only signed-on users receive alarms.
 - PlateWatch uses neither the "appear on top" nor the accessibility permission, so it does not prove those here. That is why the trial comes first.
-- The design uses Firebase. PlateWatch's server and app updates already run on AWS, so confirm the choice with the owner before planning the server.
+- The repository stays public (owner, 31/12/2026).
+- The server runs on AWS like PlateWatch, as its own stack, with two server copies and a standby database (owner, 31/12/2026: "if suitable"). Firebase is used only for push.
+- PlateWatch already has a Code 1 alarm (siren, live pin, location trail). Ask the owner how the two should relate before planning raise and receive.
 
 ## Waiting on the owner
 
-- Make this repository private, or confirm that public is intended.
+- How this app and PlateWatch's Code 1 should relate.
 - One S26 Ultra for the trial, and later a second.
 
 ## Traps
