@@ -1,0 +1,215 @@
+package com.civicmaps.duress.trial
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.location.LocationManager
+import android.location.LocationRequest
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
+import java.util.Locale
+
+/** Keeps the SOS button on screen and runs the trial alarm. Main thread only. */
+class TrialService : Service() {
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var siren: Siren
+    private lateinit var wakeLock: PowerManager.WakeLock
+    private var button: SosButton? = null
+    private var banner: AlarmBanner? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val guard = VolumeGuard.of(this)
+        guard.restore()
+        siren = Siren(this, guard)
+        wakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "duress-trial:alarm")
+            .apply { setReferenceCounted(false) }
+        getSystemService(NotificationManager::class.java).createNotificationChannels(
+            listOf(
+                NotificationChannel(RUNNING, "Trial running", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(ALARM, "Trial alarm", NotificationManager.IMPORTANCE_HIGH).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                },
+            ),
+        )
+        startForeground(RUNNING_ID, runningNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        if (Settings.canDrawOverlays(this)) {
+            button = SosButton(this) { onTrigger("sos-button") }.also { it.show() }
+        } else {
+            trialLog("SOS button not shown: \"Appear on top\" is off")
+        }
+        instance = this
+        trialLog("service started")
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+
+    override fun onDestroy() {
+        instance = null
+        if (siren.sounding) endAlarm("service stopped")
+        handler.removeCallbacksAndMessages(null)
+        if (wakeLock.isHeld) wakeLock.release()
+        button?.hide()
+        trialLog("service stopped")
+        super.onDestroy()
+    }
+
+    private fun onTrigger(source: String) {
+        if (siren.sounding) {
+            trialLog("trigger from $source ignored: alarm already on")
+            return
+        }
+        trialLog("TRIGGER from $source")
+        wakeLock.acquire(ALARM_MS + 10_000)
+        siren.start()
+        if (Settings.canDrawOverlays(this)) {
+            banner = AlarmBanner(this) { endAlarm("banner button") }.also { it.show() }
+        }
+        if (phoneState(this) != "on") showOnLockScreen()
+        findLocation()
+        handler.postDelayed(checkSound, 2_000)
+        handler.postDelayed(timeUp, ALARM_MS)
+    }
+
+    private val timeUp = Runnable { endAlarm("time limit") }
+
+    /** A player can be listed as active and still be muted, so this only supports the tester's ear. */
+    private val checkSound = Runnable {
+        val audio = getSystemService(AudioManager::class.java)
+        val active = audio.activePlaybackConfigurations
+            .any { it.audioAttributes.usage == AudioAttributes.USAGE_ALARM }
+        val volume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        val dnd = getSystemService(NotificationManager::class.java).currentInterruptionFilter !=
+            NotificationManager.INTERRUPTION_FILTER_ALL
+        trialLog("siren: player active $active, alarm volume $volume of $max, Do Not Disturb $dnd")
+    }
+
+    private fun endAlarm(reason: String) {
+        if (!siren.sounding) return
+        handler.removeCallbacks(checkSound)
+        handler.removeCallbacks(timeUp)
+        siren.stop()
+        banner?.hide()
+        banner = null
+        getSystemService(NotificationManager::class.java).cancel(ALARM_ID)
+        LockedAlarmActivity.close()
+        startForeground(RUNNING_ID, runningNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        if (wakeLock.isHeld) wakeLock.release()
+        val volume = getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM)
+        trialLog("alarm ended: $reason, alarm volume back to $volume")
+    }
+
+    private fun showOnLockScreen() {
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, LockedAlarmActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        getSystemService(NotificationManager::class.java).notify(
+            ALARM_ID,
+            Notification.Builder(this, ALARM)
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle("TRIAL alarm")
+                .setContentText("Does not alert anyone")
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setFullScreenIntent(open, true)
+                .build(),
+        )
+    }
+
+    /** Logs how good the fix is and how long it took, never where it is. */
+    @SuppressLint("MissingPermission") // Refusals are caught and logged: finding them is the test.
+    private fun findLocation() {
+        val started = SystemClock.elapsedRealtime()
+        try {
+            startForeground(
+                RUNNING_ID, runningNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            )
+            val request = LocationRequest.Builder(0)
+                .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+                .setDurationMillis(ALARM_MS)
+                .build()
+            getSystemService(LocationManager::class.java)
+                .getCurrentLocation(LocationManager.FUSED_PROVIDER, request, null, mainExecutor) { fix ->
+                    val seconds = (SystemClock.elapsedRealtime() - started) / 1000.0
+                    trialLog(
+                        if (fix == null) "no location fix" else String.format(
+                            Locale.UK, "location fix, accuracy %.0f m, after %.1f s", fix.accuracy, seconds,
+                        ),
+                    )
+                }
+        } catch (e: RuntimeException) {
+            trialLog("location failed: ${e.javaClass.simpleName}")
+        }
+    }
+
+    private fun runningNotification(): Notification =
+        Notification.Builder(this, RUNNING)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Duress TRIAL running")
+            .setContentText("Does not alert anyone")
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+            .setOngoing(true)
+            .build()
+
+    companion object {
+        private const val RUNNING = "running"
+        private const val ALARM = "alarm"
+        private const val RUNNING_ID = 1
+        private const val ALARM_ID = 2
+        private const val ALARM_MS = 20_000L
+
+        // Set in onCreate and cleared in onDestroy, so it never outlives the service.
+        @SuppressLint("StaticFieldLeak")
+        private var instance: TrialService? = null
+
+        val running get() = instance != null
+        val alarming get() = instance?.siren?.sounding == true
+
+        fun start(context: Context) {
+            context.startForegroundService(Intent(context, TrialService::class.java))
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, TrialService::class.java))
+        }
+
+        fun trigger(context: Context, source: String) {
+            val service = instance
+            if (service == null) context.trialLog("trigger from $source ignored: service not running")
+            else service.onTrigger(source)
+        }
+
+        /** Gives the tester time to leave the app or lock the phone. */
+        fun triggerIn15Seconds(context: Context) {
+            val service = instance ?: return context.trialLog("start the service first")
+            context.trialLog("siren in 15 seconds")
+            service.wakeLock.acquire(25_000)
+            service.handler.postDelayed({ service.onTrigger("15-second timer") }, 15_000)
+        }
+
+        fun stopAlarm(reason: String) {
+            instance?.endAlarm(reason)
+        }
+    }
+}

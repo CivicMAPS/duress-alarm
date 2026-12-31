@@ -14,8 +14,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 |---|---|
 | 1 Project and trigger rules | Done, 10 tests |
 | 2 Log and permission checklist | Done |
-| 3 Service, SOS button, siren and location | Next |
-| 4 Volume-down x3 | To do |
+| 3 Service, SOS button, siren and location | Built; needs a real phone to prove |
+| 4 Volume-down x3 | Next |
 | 5 Self-update | To do |
 | 6 Phone test | To do; needs the owner's S26 Ultra |
 

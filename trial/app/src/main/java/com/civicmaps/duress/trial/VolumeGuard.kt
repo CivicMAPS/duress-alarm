@@ -1,0 +1,51 @@
+package com.civicmaps.duress.trial
+
+import android.content.Context
+import android.media.AudioManager
+import androidx.core.content.edit
+
+interface AlarmVolume {
+    var level: Int
+    val max: Int
+}
+
+interface SavedVolume {
+    var value: Int?
+}
+
+/** Raises the alarm volume to full and puts the tester's own level back, even after a crash. */
+class VolumeGuard(private val volume: AlarmVolume, private val saved: SavedVolume) {
+    fun raise() {
+        if (saved.value == null) saved.value = volume.level
+        volume.level = volume.max
+    }
+
+    fun restore() {
+        val original = saved.value ?: return
+        volume.level = original
+        saved.value = null
+    }
+
+    companion object {
+        fun of(context: Context): VolumeGuard {
+            val audio = context.getSystemService(AudioManager::class.java)
+            val prefs = context.getSharedPreferences("volume", Context.MODE_PRIVATE)
+            return VolumeGuard(
+                object : AlarmVolume {
+                    override var level: Int
+                        get() = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+                        set(value) = audio.setStreamVolume(AudioManager.STREAM_ALARM, value, 0)
+                    override val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+                },
+                object : SavedVolume {
+                    // commit: the value must reach the disk before the volume changes.
+                    override var value: Int?
+                        get() = if (prefs.contains("original")) prefs.getInt("original", 0) else null
+                        set(value) = prefs.edit(commit = true) {
+                            if (value == null) remove("original") else putInt("original", value)
+                        }
+                },
+            )
+        }
+    }
+}

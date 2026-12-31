@@ -54,12 +54,14 @@ private fun TrialScreen() {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var states by remember { mutableStateOf(setupItems.map { it.isOn(context) }) }
     var log by remember { mutableStateOf(TrialLog.of(context).lines()) }
+    var running by remember { mutableStateOf(TrialService.running) }
     // Settings change outside the app, so look again every second while it is on screen.
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 states = setupItems.map { it.isOn(context) }
                 log = TrialLog.of(context).lines()
+                running = TrialService.running
                 delay(1000)
             }
         }
@@ -91,6 +93,18 @@ private fun TrialScreen() {
                     item.permission != null -> ask.launch(arrayOf(item.permission))
                     else -> item.settings?.let { context.startActivity(it(context)) }
                 }
+            }
+        }
+        item { Heading("2. Test") }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { TrialService.start(context) }, enabled = !running) { Text("Start") }
+                OutlinedButton(onClick = { TrialService.stop(context) }, enabled = running) { Text("Stop") }
+            }
+        }
+        item {
+            Button(onClick = { TrialService.triggerIn15Seconds(context) }, enabled = running) {
+                Text("Siren in 15 seconds")
             }
         }
         item { Heading("Log") }
