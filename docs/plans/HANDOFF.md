@@ -13,8 +13,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | Task | State |
 |---|---|
 | 1 Project and trigger rules | Done, 10 tests |
-| 2 Log and permission checklist | Next |
-| 3 Service, SOS button, siren and location | To do |
+| 2 Log and permission checklist | Done |
+| 3 Service, SOS button, siren and location | Next |
 | 4 Volume-down x3 | To do |
 | 5 Self-update | To do |
 | 6 Phone test | To do; needs the owner's S26 Ultra |
