@@ -32,7 +32,8 @@ jobs:
       - run: npm test
 
   image:
-    runs-on: ubuntu-latest
+    # As on AWS, where the servers use ARM processors.
+    runs-on: ubuntu-24.04-arm
     services:
       postgres:
         image: postgres:16
@@ -46,7 +47,7 @@ jobs:
       - run: docker build -f server/Dockerfile -t duress-server .
       - name: Start it, then check it answers, serves the page and does not run as root
         run: |
-          docker run -d --name duress --network host \
+          docker run -d --name duress --network host --cpus 0.5 --memory 1g \
             -e DATABASE_URL=postgres://duress:duress@localhost:5432/duress \
             -e DURESS_PUBLIC_URL=https://duress.example.com \
             -e DURESS_SECRET_KEY="$(openssl rand -hex 32)" duress-server
@@ -55,5 +56,15 @@ jobs:
           curl -fs localhost:8787/ | grep -q 'CivicMAPS Duress Alarm'
           test "$(docker exec duress id -u)" != 0
           docker exec duress node src/cli.ts list-clients
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Sign on a whole shift at once, at the size used on AWS
+        working-directory: server
+        env:
+          DATABASE_URL: postgres://duress:duress@localhost:5432/duress
+        run: npm ci && node test/shift.ts http://localhost:8787
       - if: failure()
         run: docker logs duress

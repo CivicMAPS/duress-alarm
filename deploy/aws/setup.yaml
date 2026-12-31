@@ -1,0 +1,49 @@
+# Lets this repository's main branch deploy Duress Alarm, without any stored AWS key.
+# Made once by setup.sh. Free of charge.
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Duress Alarm - GitHub may deploy from the main branch
+Resources:
+  Limits:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: DuressDeployLimits
+      Description: A safety net - deploying Duress Alarm must not change what belongs to PlateWatch
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            # Both may keep names in the same Route 53 zone.
+            NotAction: route53:*
+            Resource: '*'
+            Condition:
+              StringEquals:
+                aws:ResourceTag/Project: PlateWatch
+  Deploy:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: DuressDeploy
+      Description: GitHub Actions - deploy Duress Alarm from main
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                # The numbers are GitHub's permanent IDs, so a copy with the same name is refused.
+                token.actions.githubusercontent.com:sub: repo:CivicMAPS@272728341/duress-alarm@1518985242:ref:refs/heads/main
+      Policies:
+        - PolicyName: UseDuressCdkRoles
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/cdk-duress-*
+Outputs:
+  Role:
+    Value: !GetAtt Deploy.Arn

@@ -43,6 +43,19 @@ test('the test version has no spares, and otherwise the same size and protection
   expect(alarms).toHaveLength(4);
 });
 
+test('cheaper ARM processors, with an image built for them', () => {
+  t.hasResourceProperties('AWS::ECS::TaskDefinition', { RuntimePlatform: { CpuArchitecture: 'ARM64', OperatingSystemFamily: 'LINUX' } });
+});
+
+test('deploying uses its own AWS roles, which GitHub may use only from main', () => {
+  const settings = JSON.parse(readFileSync(new URL('../cdk.json', import.meta.url), 'utf8'));
+  expect(settings.context['@aws-cdk/core:bootstrapQualifier']).toBe('duress');
+  const setup = readFileSync(new URL('../setup.yaml', import.meta.url), 'utf8');
+  expect(setup.match(/:sub: .*/g)).toEqual([':sub: repo:CivicMAPS@272728341/duress-alarm@1518985242:ref:refs/heads/main']);
+  expect(setup).toContain('role/cdk-duress-*');
+  expect(readFileSync(new URL('../setup.sh', import.meta.url), 'utf8')).toContain('--qualifier duress ');
+});
+
 test('only the server can reach the database', () => {
   const [database] = only('AWS::RDS::DBInstance');
   const group = database.VPCSecurityGroups[0];

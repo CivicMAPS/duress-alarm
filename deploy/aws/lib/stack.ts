@@ -83,6 +83,9 @@ export class DuressStack extends cdk.Stack {
     const fromDb = (field: string) => ecs.Secret.fromSecretsManager(db.secret!, field);
     const server = new ApplicationLoadBalancedFargateService(this, 'Server', {
       cluster: new ecs.Cluster(this, 'Cluster', { vpc }),
+      // Half this size signs on 100 officers in over 20 seconds, when the app gives up (server/test/shift.ts).
+      // 1 GB is the least AWS offers with it. ARM costs about a fifth less.
+      runtimePlatform: { cpuArchitecture: ecs.CpuArchitecture.ARM64, operatingSystemFamily: ecs.OperatingSystemFamily.LINUX },
       cpu: 512,
       memoryLimitMiB: 1024,
       desiredCount: spares ? 2 : 1,
@@ -100,7 +103,7 @@ export class DuressStack extends cdk.Stack {
       // Phones are pinged every 30 seconds, so a quiet connection is never idle this long.
       idleTimeout: cdk.Duration.seconds(120),
       taskImageOptions: {
-        image: ecs.ContainerImage.fromAsset(fileURLToPath(new URL('../../..', import.meta.url)), { file: 'server/Dockerfile', platform: Platform.LINUX_AMD64 }),
+        image: ecs.ContainerImage.fromAsset(fileURLToPath(new URL('../../..', import.meta.url)), { file: 'server/Dockerfile', platform: Platform.LINUX_ARM64 }),
         containerPort: PORT,
         environment: {
           PORT: String(PORT),

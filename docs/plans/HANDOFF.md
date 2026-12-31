@@ -15,7 +15,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | Task | State |
 |---|---|
 | 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 100 server tests, 14 browser tests |
-| 8 AWS stack | Done, 13 tests. **Not deployed**: needs AWS access, and the owner's word before deploying. A month: test about US$79, live about US$126 (`deploy/aws/README.md`) |
+| 8 AWS stack | Done, 15 tests. **Not deployed**. GitHub deploys it when a person starts it (`.github/workflows/deploy.yml`), after the owner's one-time setup (`deploy/aws/README.md`). A month: test about US$75, live about US$117 |
 | 9 Android app and design system | Done, 7 tests |
 | 10 Sign on and guided setup | Done, 45 tests in all |
 | 11 Stay connected, home and settings | Done, 112 app tests in all |
@@ -43,12 +43,13 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - The app follows the CivicMAPS Design System (owner, 31/12/2026).
 - The server runs on AWS like PlateWatch, as its own stack, with two server copies and a standby database (owner, 31/12/2026: "if suitable"). Firebase is used only for push.
 - The test version runs without spares. Live keeps two servers and the standby database: lean must not cost uptime, speed or reliability (owner, 31/12/2026).
+- Nothing is included, in test or live, unless the intended use or its reliability needs it (owner, 31/12/2026). The reason for each paid part is in `deploy/aws/README.md`.
 - Every primary feature works on its own. Linking to PlateWatch's Code 1 is an optional switch, off by default (owner, 31/12/2026), so products can be licensed alone or as a suite. Details in the design under "On its own, or with PlateWatch".
 - Clients are kept apart from the first version, one schema per client as in PlateWatch (author's call, told to the owner 31/12/2026).
 
 ## Waiting on the owner
 
-- AWS access to deploy a test server. The plan can be built without it, but not tried on a phone.
+- The one-time AWS and GitHub setup (`deploy/aws/README.md`), then the owner's word to deploy the test server.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.
 - One S26 Ultra for the trial, and later a second.
