@@ -1,9 +1,11 @@
 import cookie from '@fastify/cookie';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { requireAdministrator, type AdminSession } from './administrators.ts';
 import type { Config } from './config.ts';
 import type { Database } from './db.ts';
 import { Limits } from './limits.ts';
 import { Refusal } from './refusal.ts';
+import { adminAccountRoutes } from './routes/adminAccounts.ts';
 import { adminSessionRoutes } from './routes/adminSession.ts';
 import { officerRoutes } from './routes/officer.ts';
 
@@ -46,5 +48,11 @@ export async function buildApp(db: Database, config: Config): Promise<FastifyIns
   const limits = new Limits(db, config.secretKey);
   officerRoutes(app, db, limits);
   adminSessionRoutes(app, db, limits, config);
+  await app.register(async (admin) => {
+    admin.addHook('preValidation', async (req) => {
+      (req as typeof req & { admin: AdminSession }).admin = await requireAdministrator(db, req);
+    });
+    adminAccountRoutes(admin);
+  });
   return app;
 }
