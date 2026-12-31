@@ -2,7 +2,9 @@
 
 This app is a test. **It does not alert anyone.** The siren is loud.
 
-Install `duress-trial-v5.apk` over the one you have. Do not uninstall first. Check Auto Blocker is still off, open the app and press **Start**.
+**Use the personal profile, not Secure Folder or the work profile.** If the app is in Secure Folder, uninstall it there first. Then open `duress-trial-v5.apk` from the normal My Files app. The app is in the right place if no blue folder badge shows in the bottom corner.
+
+Check Auto Blocker is still off and turn Power saving off. Open the app, turn every item ON, and press **Start**.
 
 | # | Do this | Should happen | Result |
 |---|---|---|---|

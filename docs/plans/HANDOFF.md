@@ -38,6 +38,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.
 - Builds signed with different keys cannot update each other. Until there is a release key, uninstall the old trial before installing a new build.
 - Android allows one silent self-update every 30 seconds. A second request asks for a tap.
+- An app in Samsung's Secure Folder may be unable to get accessibility access. Check for the blue folder badge first.
 - Only `gh api` (REST) works, not `gh pr`.
 
 ## Build the trial

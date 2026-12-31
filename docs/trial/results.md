@@ -20,9 +20,16 @@ Taken from the app's log and the owner's answers.
 | SOS button back after the update | The owner saw it on screen. The service started 33 seconds after the update, and the log does not say whether that was automatic; round 2 records it |
 | Restart, phone call, music, silent mode, work apps off | Nothing in the log identifies these |
 
+## Installed in Secure Folder, not the personal profile
+
+The owner's screenshot of version 5 carries what looks like the Secure Folder badge, so round 1 probably ran there too. A user of another app reports that Android's settings offer no accessibility switch for apps installed only in Secure Folder ([report](https://github.com/d4rken-org/sdmaid-se/issues/824)), which would explain why Volume button access stayed off. Round 2 runs in the personal profile.
+
+Version 5 was installed by hand over version 2, and its service restarted by itself in under a tenth of a second.
+
 ## What this changes in the real app
 
 - Holding SOS must tolerate a rolling thumb. Only leaving the button counts as a drag.
 - The first location is often coarse. Show its accuracy circle, and keep updating until it is good.
 - A repeated press must never leave a second alarm waiting (found by Codex, seen in the log).
+- Warn during setup if the app is not in the personal profile.
 - Only one update request at a time, and never two within 30 seconds.
