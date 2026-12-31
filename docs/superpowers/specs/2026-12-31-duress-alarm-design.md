@@ -253,7 +253,9 @@ Whichever path arrives first raises the alarm; the alarm ID prevents doubles.
 4. Android permits an app to update itself without a tap when conditions are
    met, once every 30 seconds. If Android asks anyway, the officer gets a
    one-tap prompt. Only one request runs at a time.
-5. The app restarts its service after updating.
+5. An update can force-stop the app and lose Android's update message. The app
+   remembers that the officer is signed on, and restores its service from exact
+   alarms and whenever it is opened. The server flags a phone that goes quiet.
 
 An administrator can set a minimum version; older phones show **Not ready**.
 The signing key is new for this app and lives in AWS Secrets Manager, read by

@@ -21,6 +21,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.core.content.edit
 import java.util.Locale
 
 /** Keeps the SOS button on screen and runs the trial alarm. Main thread only. */
@@ -33,7 +34,8 @@ class TrialService : Service() {
     private lateinit var wakeLock: PowerManager.WakeLock
     private lateinit var volumeKeys: VolumeKeys
     private val locations by lazy { getSystemService(LocationManager::class.java) }
-    private var waitingForFix: LocationListener? = null
+    private var fixes: LocationListener? = null
+    private var bestFix = BestFix()
     private var button: SosButton? = null
     private var banner: AlarmBanner? = null
 
@@ -164,6 +166,7 @@ class TrialService : Service() {
     @SuppressLint("MissingPermission") // Refusals are caught and logged: finding them is the test.
     private fun findLocation() {
         val started = SystemClock.elapsedRealtime()
+        bestFix = BestFix()
         try {
             startForeground(
                 RUNNING_ID, runningNotification(),
@@ -172,33 +175,31 @@ class TrialService : Service() {
             val listener = object : LocationListener {
                 override fun onLocationChanged(fix: Location) {
                     // A fix from before the trigger proves nothing about background access.
-                    if (fix.elapsedRealtimeMillis < started) return
+                    if (fix.elapsedRealtimeMillis < started || !bestFix.improves(fix.accuracy)) return
                     val seconds = (SystemClock.elapsedRealtime() - started) / 1000.0
                     trialLog(
                         String.format(
                             Locale.UK, "location fix, accuracy %.0f m, after %.1f s", fix.accuracy, seconds,
                         ),
                     )
-                    waitingForFix = null
-                    locations.removeUpdates(this)
                 }
             }
             val request = LocationRequest.Builder(1_000)
                 .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
                 .build()
             locations.requestLocationUpdates(LocationManager.FUSED_PROVIDER, request, mainExecutor, listener)
-            waitingForFix = listener
+            fixes = listener
         } catch (e: RuntimeException) {
             trialLog("location failed: ${e.javaClass.simpleName}")
         }
     }
 
     private fun stopLocation() {
-        waitingForFix?.let {
+        fixes?.let {
             locations.removeUpdates(it)
-            trialLog("no fresh location fix before the alarm ended")
+            if (bestFix.best == null) trialLog("no fresh location fix before the alarm ended")
         }
-        waitingForFix = null
+        fixes = null
     }
 
     private fun runningNotification(): Notification =
@@ -237,11 +238,29 @@ class TrialService : Service() {
 
         val alarming get() = instance?.siren?.sounding == true
 
+        private fun state(context: Context) = context.getSharedPreferences("service", Context.MODE_PRIVATE)
+
+        /** True from Start until Stop, whatever Android does to the service in between. */
+        fun wanted(context: Context) = state(context).getBoolean("wanted", false)
+
+        /** Starts the service again if it should be running and is not. */
+        fun restore(context: Context, cause: String) {
+            if (running || !wanted(context)) return
+            try {
+                start(context)
+                context.trialLog("service was off: restarted by $cause")
+            } catch (e: RuntimeException) {
+                context.trialLog("service was off: $cause could not restart it, ${e.javaClass.simpleName}")
+            }
+        }
+
         fun start(context: Context) {
+            state(context).edit(commit = true) { putBoolean("wanted", true) }
             context.startForegroundService(Intent(context, TrialService::class.java))
         }
 
         fun stop(context: Context) {
+            state(context).edit(commit = true) { putBoolean("wanted", false) }
             UpdateWatch.cancel(context)
             context.stopService(Intent(context, TrialService::class.java))
         }

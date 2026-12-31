@@ -49,6 +49,24 @@ Taken from the app's log. Includes the owner's answers.
 
 Version 9 logs why Android started the app and why it last ended, and checks for five minutes after an update that the service is running.
 
+## Round 3 (31/12/2026, version 9, then its version 10 update)
+
+Taken from the app's log.
+
+| What | Result |
+|---|---|
+| Version 9 installed by hand over version 8 | Service started by itself within 0.1 s. Android logged the old version's end as an ordinary update |
+| Version 9 updated itself to 10 | Took 6 s, with no tap logged. **The service did not come back.** Android logged the end as `[FORCE STOP] ... due to pkg removed`, and its update message never came |
+| Timed check | Ran in version 10, 30 s after the request, so it survives an update. The app had been opened and Start pressed by then, so it had nothing to restart |
+| Volume-down x3 | 4 out of 4 (two with the screen off, two on). 8 out of 8 in the personal profile so far |
+| SOS button | 1 alarm. The other touches were 0.1 to 0.3 s, too short to be holds |
+| Location | 300 m on all four fixes, in 0.7 to 1.5 s. The trial stopped at the first fix, so it does not show whether accuracy improves |
+| Low alarm volume, Do Not Disturb, long sleep, music, camera, calls | Still not tested. "Siren in 15 seconds" was cancelled by another alarm again |
+
+**Likely cause of the update fault.** In Android's source, replacing an app can force-stop it ("pkg removed"). That cancels the service's automatic restart and clears messages waiting for the app. This fits both failed updates, but only the second logged the reason, and why the installs by hand escape it is not proven.
+
+Version 11 remembers that the service should be on. It restores it from a check every 10 seconds after an update request, and whenever the app is opened. It also logs location accuracy as it improves.
+
 ## What this changes in the real app
 
 - Holding SOS must tolerate a rolling thumb. Only leaving the button counts as a drag.
@@ -56,5 +74,5 @@ Version 9 logs why Android started the app and why it last ended, and checks for
 - A repeated press must never leave a second alarm waiting (found by Codex, seen in the log).
 - Warn during setup if the app is not in the personal profile.
 - Do not declare accessibility, notification listener or SMS access: Play Protect would block the install.
-- Do not rely on Android's "you were updated" message alone: the officer would be unprotected without knowing. Check independently that the service is running, and have the server flag a signed-on phone that goes quiet.
+- An update can force-stop the app and lose Android's "you were updated" message, leaving the officer unprotected without knowing. Remember that the officer is signed on, and restore the service from exact alarms and on opening. Check independently that the service is running, and have the server flag a signed-on phone that goes quiet.
 - Only one update request at a time, and never two within 30 seconds.

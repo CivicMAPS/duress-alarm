@@ -6,21 +6,21 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
-private const val CHECK_EVERY_MS = 30_000L
-private const val CHECKS = 10
+private const val CHECK_EVERY_MS = 10_000L
+private const val CHECKS = 30
 private const val REQUESTED_AT = "requested_at"
 private const val CHECKS_LEFT = "checks_left"
 
 /**
- * Checks the service is running for five minutes after an update is requested. Android's own
- * "you were updated" message did not arrive in one trial. Exact alarms survive an update and may
- * start the service, but Android drops them if the app is force-stopped.
+ * Checks the service is running for five minutes after an update is requested. In two trials a
+ * silent update force-stopped the app and Android's "you were updated" message never came. Exact
+ * alarms survived that and may start the service. They do not survive a force stop by the user.
  */
 object UpdateWatch {
     data class Step(val restart: Boolean, val checksLeft: Int)
 
-    fun next(running: Boolean, updated: Boolean, checksLeft: Int) =
-        Step(restart = !running, checksLeft = if (running && updated) 0 else checksLeft - 1)
+    fun next(wanted: Boolean, running: Boolean, updated: Boolean, checksLeft: Int) =
+        Step(restart = wanted && !running, checksLeft = if (!wanted || running && updated) 0 else checksLeft - 1)
 
     fun begin(context: Context) = schedule(context, System.currentTimeMillis(), CHECKS)
 
@@ -43,15 +43,11 @@ object UpdateWatch {
         override fun onReceive(context: Context, intent: Intent) {
             val requestedAt = intent.getLongExtra(REQUESTED_AT, 0)
             val updated = installedAt(context) > requestedAt
-            val step = next(TrialService.running, updated, intent.getIntExtra(CHECKS_LEFT, 0))
+            val running = TrialService.running
+            val step = next(TrialService.wanted(context), running, updated, intent.getIntExtra(CHECKS_LEFT, 0))
             if (step.checksLeft > 0) schedule(context, requestedAt, step.checksLeft)
-            context.trialLog("update check: installed $updated, service running ${TrialService.running}")
-            if (!step.restart) return
-            try {
-                TrialService.start(context)
-            } catch (e: RuntimeException) {
-                context.trialLog("update check could not restart the service: ${e.javaClass.simpleName}")
-            }
+            if (updated || !running) context.trialLog("update check: installed $updated, service running $running")
+            if (step.restart) TrialService.restore(context, "update check")
         }
     }
 }

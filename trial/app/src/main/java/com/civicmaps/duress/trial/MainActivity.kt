@@ -49,6 +49,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        TrialService.restore(this, "app opened")
+    }
 }
 
 @Composable
