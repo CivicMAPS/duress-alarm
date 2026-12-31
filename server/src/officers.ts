@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify';
 import { record } from './audit.ts';
 import { findClientByCode, type ClientDb } from './clients.ts';
 import { tx, type Database, type Queryable } from './db.ts';
+import { notify } from './live.ts';
 import type { Limits } from './limits.ts';
 import { hashPassword, passwordProblem, verifyOrBurn } from './passwords.ts';
 import { Refusal } from './refusal.ts';
@@ -63,11 +64,11 @@ export async function savePassword(q: Queryable, accountId: string, hash: string
   await record(q, { actor, action: 'password_changed', subject: accountId });
 }
 
-/** End every open session of an account and return their ids. */
-export async function endSessions(q: Queryable, accountId: string, reason: EndReason): Promise<string[]> {
+/** End every open session of an account, and tell its phones. */
+export async function endSessions(q: Queryable, accountId: string, reason: EndReason): Promise<void> {
   const { rows } = await q.query<{ id: string }>(
     'update sessions set ended_at = now(), ended_reason = $2 where account_id = $1 and ended_at is null returning id', [accountId, reason]);
-  return rows.map((r) => r.id);
+  for (const { id } of rows) await notify(q, { kind: 'ended', sessionId: id });
 }
 
 /** The officer behind a token, even when the session has ended. */

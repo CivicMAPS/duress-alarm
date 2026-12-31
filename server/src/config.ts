@@ -9,6 +9,8 @@ export interface Config {
   secretKey: Buffer;
   /** Network ranges of the load balancer, comma separated. Only these may say who the caller is. */
   trustedProxies?: string;
+  /** How often phones are checked. One that misses two checks is dropped. */
+  pingMs: number;
   databaseUrl?: string;
   databaseCa?: string;
   log: (line: string) => void;
@@ -29,6 +31,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicUrl: new URL(need(env, 'DURESS_PUBLIC_URL')).origin,
     secretKey: Buffer.from(key, 'hex'),
     ...(env.DURESS_TRUSTED_PROXIES ? { trustedProxies: env.DURESS_TRUSTED_PROXIES } : {}),
+    pingMs: 30_000,
     ...databaseConfig(env),
     log: (line) => console.log(line),
   };
@@ -43,5 +46,5 @@ export function databaseConfig(env: NodeJS.ProcessEnv = process.env): { database
 }
 
 export function testConfig(change: Partial<Config> = {}): Config {
-  return { port: 0, publicUrl: 'https://duress.test', secretKey: randomBytes(32), log: () => {}, ...change };
+  return { port: 0, publicUrl: 'https://duress.test', secretKey: randomBytes(32), pingMs: 30_000, log: () => {}, ...change };
 }

@@ -87,7 +87,7 @@ export async function openDatabase(url?: string, ca?: string): Promise<Database>
       return { client: clientFromRow(rows[0]), pool: open(schemaFor(id), 8) };
     },
     async connect() {
-      const c = new pg.Client(base);
+      const c = new pg.Client({ ...base, application_name: 'duress-listen', keepAlive: true });
       await c.connect();
       return c;
     },

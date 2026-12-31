@@ -1,12 +1,16 @@
 import cookie from '@fastify/cookie';
+import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { requireAdministrator, type AdminSession } from './administrators.ts';
 import type { Config } from './config.ts';
 import type { Database } from './db.ts';
+import { Live } from './live.ts';
 import { Limits } from './limits.ts';
 import { Refusal } from './refusal.ts';
 import { adminAccountRoutes } from './routes/adminAccounts.ts';
 import { adminSessionRoutes } from './routes/adminSession.ts';
+import { adminPhoneRoutes } from './routes/adminPhones.ts';
+import { liveRoute } from './routes/live.ts';
 import { officerRoutes } from './routes/officer.ts';
 
 export async function buildApp(db: Database, config: Config): Promise<FastifyInstance> {
@@ -41,18 +45,24 @@ export async function buildApp(db: Database, config: Config): Promise<FastifyIns
     }
   });
   await app.register(cookie);
+  await app.register(websocket, { options: { maxPayload: 4_096 } });
   // The browser says which site a change came from. Only our own page may make one.
   app.addHook('onRequest', async (req) => {
     if (req.routeOptions.url?.startsWith('/api/admin/') && req.method !== 'GET' && req.headers.origin !== config.publicUrl) throw new Refusal(403, 'wrong_origin');
   });
   const limits = new Limits(db, config.secretKey);
   officerRoutes(app, db, limits);
+  const live = new Live(db, config);
+  await app.register(async (phones) => liveRoute(phones, db, live));
+  app.addHook('onReady', () => live.start());
+  app.addHook('onClose', () => live.stop());
   adminSessionRoutes(app, db, limits, config);
   await app.register(async (admin) => {
     admin.addHook('preValidation', async (req) => {
       (req as typeof req & { admin: AdminSession }).admin = await requireAdministrator(db, req);
     });
     adminAccountRoutes(admin);
+    adminPhoneRoutes(admin);
   });
   return app;
 }

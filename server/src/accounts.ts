@@ -3,6 +3,7 @@ import type pg from 'pg';
 import type { AdminSession } from './administrators.ts';
 import { record } from './audit.ts';
 import { tx } from './db.ts';
+import { notify } from './live.ts';
 import { endSessions } from './officers.ts';
 import { hashPassword, TEMPORARY_HOURS, temporaryPassword } from './passwords.ts';
 import { Refusal } from './refusal.ts';
@@ -126,5 +127,6 @@ export async function changeSettings(s: AdminSession, change: { minAppVersion?: 
               recovery_contact = coalesce($3, recovery_contact)`,
       [change.minAppVersion ?? null, change.recoveryName ?? null, change.recoveryContact ?? null]);
     await record(c, { actor: s.admin.name, action: 'settings_changed', detail: { fields: Object.keys(change), ...(change.minAppVersion ? { minAppVersion: change.minAppVersion } : {}) } });
+    await notify(c, { kind: 'settings', clientId: s.db.client.id });
   });
 }
