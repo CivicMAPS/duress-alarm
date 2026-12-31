@@ -2,7 +2,17 @@
 
 **Not deployed.** Deploying needs the owner's word and AWS access.
 
-One stack holds one environment: its own network, two servers behind an HTTPS load balancer, a PostgreSQL database with a standby in a second zone, and email alarms. Nothing is shared with PlateWatch.
+One stack holds one environment: its own network, servers behind an HTTPS load balancer, a PostgreSQL database and email alarms.
+
+| | Test | Live |
+|---|---|---|
+| Servers | 1 | 2, in separate zones |
+| Standby database in a second zone | No | Yes |
+| Size, backups, encryption and update process | Same | Same |
+
+Live never runs without its spares: a missed alarm costs more than they do (owner, 31/12/2026). The test version stops while a failed server or database recovers, so **never use it for real duty**. It also cannot show a switch to the standby: rehearse that on live before any officer relies on it.
+
+Nothing is shared with PlateWatch.
 
 ## Check it
 
@@ -10,14 +20,32 @@ One stack holds one environment: its own network, two servers behind an HTTPS lo
 npm ci && npm run check && npm test
 ```
 
-## Deploy
+## Set up, once
 
-Needs an AWS sign-in for the right account, Docker, a Route 53 zone that covers the domain, and `npx cdk bootstrap` run once per account and region.
+GitHub deploys with temporary permission from AWS, so no AWS key is stored or shared. Only the `main` branch of this repository may do it, and only when a person starts it.
+
+**1. In AWS.** Sign in to the account PlateWatch uses, choose the Sydney region, and open CloudShell (the `>_` icon at the top). It already has the AWS tools. Paste:
 
 ```bash
-npx cdk diff   -c environment=test -c domainName=… -c hostedZoneId=… -c alarmEmail=…
-npx cdk deploy -c environment=test -c domainName=… -c hostedZoneId=… -c alarmEmail=…
+git clone --depth 1 https://github.com/CivicMAPS/duress-alarm.git && bash duress-alarm/deploy/aws/setup.sh
 ```
+
+It shows the account and asks before changing anything. It makes the permission (`setup.yaml`) and CDK's own roles and storage, kept apart from PlateWatch's. At the end it prints two values for step 2.
+
+**2. In GitHub.** In this repository: Settings, Secrets and variables, Actions.
+
+| Tab | Name | Value |
+|---|---|---|
+| Secrets | `AWS_DEPLOY_ROLE` | Printed by step 1 |
+| Secrets | `HOSTED_ZONE_ID` | Printed by step 1, beside the domain |
+| Secrets | `ALARM_EMAIL` | Who is emailed when the server is at risk |
+| Variables | `TEST_DOMAIN` | The web address, without `https://`. It must be inside the domain above |
+
+**What this allows.** Whoever can change `main` and start the workflow can change this AWS account, because deploying makes networks, databases and roles. `setup.yaml` refuses changes to anything marked as PlateWatch's. That guards against mistakes, not against someone determined. Before live, use a separate AWS account for it, and require a review on `main`.
+
+## Deploy the test server
+
+GitHub, Actions, Deploy, Run workflow, on `main`. First choose **Show what would change**, then **Deploy**. Charges start with the first Deploy.
 
 Then confirm the email AWS sends, or alarms go nowhere. `RunCommand` in the output runs the commands in `server/README.md`. Never run `make-password` there: its output would be kept in the log.
 
@@ -25,20 +53,30 @@ Then confirm the email AWS sends, or alarms go nowhere. `RunCommand` in the outp
 
 Sydney, from the AWS public price list on 31/12/2026, in US dollars before GST, for a 730-hour month.
 
-| Resource | Price | Monthly |
-|---|---|---|
-| Servers: 2 × 0.5 vCPU | 0.04856 per vCPU-hour | 35.45 |
-| Servers: 2 × 1 GB memory | 0.00532 per GB-hour | 7.77 |
-| Database `db.t4g.micro` with standby | 0.051 per hour | 37.23 |
-| Database storage, 20 GB with standby | 0.276 per GB | 5.52 |
-| Load balancer | 0.0252 per hour | 18.40 |
-| Load balancer use, 1 unit at most for a small client | 0.008 per hour | 5.84 |
-| Public addresses: 2 servers, 2 load balancer | 0.005 per hour each | 14.60 |
-| Secrets: 2 | 0.40 each | 0.80 |
-| Alarms: 5 | 0.10 each | 0.50 |
-| **Total** | | **about 126** |
+| Resource | Price | Test | Live |
+|---|---|---|---|
+| Servers, 0.5 vCPU each (ARM) | 0.03885 per vCPU-hour | 14.18 | 28.36 |
+| Servers, 1 GB memory each (ARM) | 0.00426 per GB-hour | 3.11 | 6.22 |
+| Database `db.t4g.micro` | 0.025 per hour, or 0.051 with standby | 18.25 | 37.23 |
+| Database storage, 20 GB | 0.138 per GB, or 0.276 with standby | 2.76 | 5.52 |
+| Load balancer | 0.0252 per hour | 18.40 | 18.40 |
+| Load balancer use, 1 unit at most for a small client | 0.008 per hour | 5.84 | 5.84 |
+| Public addresses: 2 load balancer, and 1 per server | 0.005 per hour each | 10.95 | 14.60 |
+| Secrets: 2 | 0.40 each | 0.80 | 0.80 |
+| Alarms: 4 or 5 | 0.10 each | 0.40 | 0.50 |
+| **Total** | | **about 75** | **about 117** |
+
+Why each part is there:
+
+| Part | Without it |
+|---|---|
+| Server size | Half the size took 22 to 23 seconds to sign on 100 officers at once. The app gives up at 20. This size took 10 to 11 (measured 31/12/2026, now checked by `server/test/shift.ts` on every change) |
+| Second server (live) | No alarms while a failed server is replaced |
+| Standby database (live) | No alarms while a failed database is repaired or restored |
+| Load balancer | No way to move phones to the other server, or to update without a break |
+| Database size and storage | Already the smallest that AWS offers of this type |
 
 Logs (0.67 per GB) and data sent out are extra, and small at this size.
 
-- **One shared stack:** about 126 a month however many clients use it. Each client has its own schema. Past about four busy clients, use a larger database: each server may open up to 8 connections per client.
-- **One stack per client:** about 126 a month for each client, with nothing shared.
+- **One shared live stack:** about 117 a month however many clients use it. Each client has its own schema. Past about four busy clients, use a larger database: each server may open up to 8 connections per client.
+- **One live stack per client:** about 117 a month for each client, with nothing shared.

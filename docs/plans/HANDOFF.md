@@ -8,21 +8,21 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Screens: all 36 are drawn in `docs/design/index.html`, approved by the owner on 31/12/2026.
 - Next plan: `docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`. Approved 31/12/2026, built task by task in one session. See the table below.
 - Phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`. One short round is left.
-- PR #1 (trial, design, screens, plan) merged on 31/12/2026. The real app is being built on the same branch name, `claude/fervent-faraday-xv0iqv`, in a new PR.
+- PR #1 (trial, design, screens, plan) merged on 31/12/2026. PR #2 (accounts, administrator page, phone readiness) merged the same day. Work continues on the same branch name, `claude/fervent-faraday-xv0iqv`, in a new PR each time.
 
 ## Accounts and readiness progress
 
 | Task | State |
 |---|---|
 | 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 100 server tests, 14 browser tests |
-| 8 AWS stack | Done, 12 tests. **Not deployed**: needs the owner's word and AWS access. About US$126 a month (`deploy/aws/README.md`) |
+| 8 AWS stack | Done, 15 tests. **Not deployed**. GitHub deploys it when a person starts it (`.github/workflows/deploy.yml`), after the owner's one-time setup (`deploy/aws/README.md`). A month: test about US$75, live about US$117 |
 | 9 Android app and design system | Done, 7 tests |
 | 10 Sign on and guided setup | Done, 45 tests in all |
 | 11 Stay connected, home and settings | Done, 112 app tests in all |
 | 12 End-to-end proof | Done: `android/end-to-end.sh` runs the app's own code against a real server, and in CI. The phone test is written (`docs/testing/accounts-and-readiness.md`) and waits for a test server |
 | Final independent review | Done on `53ae9d2`: nothing critical, 7 important and 8 smaller findings, all 15 fixed with tests. Reconnecting while asleep needs phone test step 15 to prove |
-| Codex review | Repeats on each push. Check PR #2 |
-| Cost of the test server | Asked the owner (31/12/2026): run it without spares, about US$79 a month, and keep spares for live only? Not answered yet |
+| Codex review | Clean. PR #2 merged on 31/12/2026 |
+| Two tests that failed at random on `main` | Fixed in PR #3. Both were faults in the tests, about timing, not in the app or server |
 
 ## Phone trial progress
 
@@ -43,12 +43,14 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - The decisions carried over from the CivicMAPS rebuild are confirmed for this app (owner, 31/12/2026).
 - The app follows the CivicMAPS Design System (owner, 31/12/2026).
 - The server runs on AWS like PlateWatch, as its own stack, with two server copies and a standby database (owner, 31/12/2026: "if suitable"). Firebase is used only for push.
+- The test version runs without spares. Live keeps two servers and the standby database: lean must not cost uptime, speed or reliability (owner, 31/12/2026).
+- Nothing is included, in test or live, unless the intended use or its reliability needs it (owner, 31/12/2026). The reason for each paid part is in `deploy/aws/README.md`.
 - Every primary feature works on its own. Linking to PlateWatch's Code 1 is an optional switch, off by default (owner, 31/12/2026), so products can be licensed alone or as a suite. Details in the design under "On its own, or with PlateWatch".
 - Clients are kept apart from the first version, one schema per client as in PlateWatch (author's call, told to the owner 31/12/2026).
 
 ## Waiting on the owner
 
-- AWS access to deploy a test server. The plan can be built without it, but not tried on a phone.
+- The one-time AWS and GitHub setup (`deploy/aws/README.md`), then the owner's word to deploy the test server.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.
 - One S26 Ultra for the trial, and later a second.

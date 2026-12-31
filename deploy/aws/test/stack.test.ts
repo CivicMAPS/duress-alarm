@@ -6,10 +6,11 @@ import { expect, test } from 'vitest';
 import { DuressStack } from '../lib/stack.ts';
 
 const DOMAIN = 'duress.example.com';
-const stack = new DuressStack(new cdk.App(), 'Duress', {
-  env: { region: 'ap-southeast-2' }, environment: 'test', domainName: DOMAIN, hostedZoneId: 'Z0EXAMPLE', alarmEmail: 'ops@example.com',
-});
-const t = Template.fromStack(stack);
+const make = (environment: 'test' | 'live') => Template.fromStack(new DuressStack(new cdk.App(), 'Duress', {
+  env: { region: 'ap-southeast-2' }, environment, domainName: DOMAIN, hostedZoneId: 'Z0EXAMPLE', alarmEmail: 'ops@example.com',
+}));
+const t = make('live');
+const lean = make('test');
 const only = (type: string) => Object.values(t.findResources(type)).map((r) => r.Properties);
 const container = only('AWS::ECS::TaskDefinition')[0].ContainerDefinitions[0];
 
@@ -25,6 +26,34 @@ test('the database has a standby, is private, encrypted, backed up and protected
     DeletionPolicy: 'Snapshot',
     Properties: Match.objectLike({ Engine: 'postgres', MultiAZ: true, StorageEncrypted: true, PubliclyAccessible: false, DeletionProtection: true, BackupRetentionPeriod: 7 }),
   });
+});
+
+test('the test version has no spares, and otherwise the same size and protection', () => {
+  const strip = (from: Template, type: string, spare: string) =>
+    Object.values(from.findResources(type)).map((r) => ({ ...r.Properties, [spare]: undefined, Tags: undefined }));
+  lean.hasResourceProperties('AWS::ECS::Service', { DesiredCount: 1 });
+  lean.hasResourceProperties('AWS::RDS::DBInstance', { MultiAZ: false });
+  expect(strip(lean, 'AWS::ECS::Service', 'DesiredCount')).toEqual(strip(t, 'AWS::ECS::Service', 'DesiredCount'));
+  expect(strip(lean, 'AWS::RDS::DBInstance', 'MultiAZ')).toEqual(strip(t, 'AWS::RDS::DBInstance', 'MultiAZ'));
+  const size = (from: Template) => Object.values(from.findResources('AWS::ECS::TaskDefinition')).map((r) => [r.Properties.Cpu, r.Properties.Memory]);
+  expect(size(lean)).toEqual(size(t));
+  // One server is normal there, so nobody is emailed about it.
+  const alarms = Object.values(lean.findResources('AWS::CloudWatch::Alarm')).map((a) => a.Properties);
+  expect(alarms.filter((a) => a.MetricName === 'HealthyHostCount').map((a) => a.Threshold)).toEqual([1]);
+  expect(alarms).toHaveLength(4);
+});
+
+test('cheaper ARM processors, with an image built for them', () => {
+  t.hasResourceProperties('AWS::ECS::TaskDefinition', { RuntimePlatform: { CpuArchitecture: 'ARM64', OperatingSystemFamily: 'LINUX' } });
+});
+
+test('deploying uses its own AWS roles, which GitHub may use only from main', () => {
+  const settings = JSON.parse(readFileSync(new URL('../cdk.json', import.meta.url), 'utf8'));
+  expect(settings.context['@aws-cdk/core:bootstrapQualifier']).toBe('duress');
+  const setup = readFileSync(new URL('../setup.yaml', import.meta.url), 'utf8');
+  expect(setup.match(/:sub: .*/g)).toEqual([':sub: repo:CivicMAPS@272728341/duress-alarm@1518985242:ref:refs/heads/main']);
+  expect(setup).toContain('role/cdk-duress-*');
+  expect(readFileSync(new URL('../setup.sh', import.meta.url), 'utf8')).toContain('--qualifier duress ');
 });
 
 test('only the server can reach the database', () => {
@@ -76,7 +105,7 @@ test('someone is emailed when the service is at risk', () => {
 
 test('everything is marked with its environment', () => {
   for (const type of ['AWS::RDS::DBInstance', 'AWS::EC2::VPC', 'AWS::ECS::Cluster', 'AWS::SecretsManager::Secret', 'AWS::ElasticLoadBalancingV2::LoadBalancer']) {
-    for (const r of only(type)) expect(r.Tags).toEqual(expect.arrayContaining([{ Key: 'Environment', Value: 'test' }, { Key: 'Project', Value: 'DuressAlarm' }]));
+    for (const r of only(type)) expect(r.Tags).toEqual(expect.arrayContaining([{ Key: 'Environment', Value: 'live' }, { Key: 'Project', Value: 'DuressAlarm' }]));
   }
 });
 

@@ -1,4 +1,4 @@
 {
   "app": "node --no-warnings bin/duress.ts",
-  "context": { "region": "ap-southeast-2" }
+  "context": { "region": "ap-southeast-2", "@aws-cdk/core:bootstrapQualifier": "duress" }
 }
