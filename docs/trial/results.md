@@ -32,6 +32,23 @@ Google Play Protect refused version 5: "App blocked to protect your device", wit
 
 Version 7 drops it. The media session method, which fired with the screen off in round 1, now runs with the screen on too. Android's source shows its limit: another app that starts playing media takes the keys, and calls and some apps such as the camera may use them first. Round 2 measures this.
 
+## Round 2 (31/12/2026, version 7, then its version 8 update)
+
+Taken from the app's log. The owner's notes have not been received.
+
+| What | Result |
+|---|---|
+| Install in the personal profile | **Works.** The app reports it is in the personal profile, and every setting it can check is on |
+| Volume-down x3 | **4 out of 4**: three with the screen off, one with it on. All 12 presses were seen. Not tested: a long sleep, other apps, music, calls, camera |
+| SOS button | 3 alarms, and 6 presses read as drags (0.4 to 1.8 s). The log cannot tell deliberate drags from failed holds |
+| Siren | Player active at full alarm volume in all 3 alarms that lasted long enough to check |
+| Low alarm volume, Do Not Disturb | **Not tested**: volume was at maximum and Do Not Disturb off. The first "Siren in 15 seconds" was cancelled when another alarm ended first, which is by design. The log ends before the second was due |
+| Location | Screen on: 5 m, 26 m and 44 m. Off or locked: 4 m, 16 m and 265 m. All in 0.7 to 1.2 s |
+| Self-update | Installed, and the app was never asked to show a tap |
+| Service back after the update | **No.** It stayed off until Start was pressed, 27 seconds after the request. The new version never logged Android's "you were updated" message. Cause unknown |
+
+Version 9 logs why Android started the app and why it last ended, and checks for five minutes after an update that the service is running.
+
 ## What this changes in the real app
 
 - Holding SOS must tolerate a rolling thumb. Only leaving the button counts as a drag.
@@ -39,4 +56,5 @@ Version 7 drops it. The media session method, which fired with the screen off in
 - A repeated press must never leave a second alarm waiting (found by Codex, seen in the log).
 - Warn during setup if the app is not in the personal profile.
 - Do not declare accessibility, notification listener or SMS access: Play Protect would block the install.
+- Do not rely on Android's "you were updated" message alone: the officer would be unprotected without knowing. Check independently that the service is running, and have the server flag a signed-on phone that goes quiet.
 - Only one update request at a time, and never two within 30 seconds.

@@ -32,13 +32,16 @@ class Updater(private val context: Context) {
                     // Android fills in the result, so this one must be mutable.
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
                 )
+                if (TrialService.running) UpdateWatch.begin(context)
                 session.commit(result.intentSender)
             }
         } catch (e: IOException) {
             gate.finish()
+            UpdateWatch.cancel(context)
             context.trialLog("update failed: ${e.message}")
         } catch (e: SecurityException) {
             gate.finish()
+            UpdateWatch.cancel(context)
             context.trialLog("update refused: ${e.message}")
         }
     }
@@ -55,6 +58,7 @@ class InstallResultReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_SUCCESS -> context.trialLog("update installed")
             else -> {
                 gate.finish()
+                UpdateWatch.cancel(context)
                 context.trialLog(
                     "update failed ($status): ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}",
                 )

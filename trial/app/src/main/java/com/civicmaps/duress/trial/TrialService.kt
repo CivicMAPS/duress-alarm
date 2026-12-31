@@ -131,7 +131,7 @@ class TrialService : Service() {
         if (!siren.sounding) return
         handler.removeCallbacks(checkSound)
         handler.removeCallbacks(timeUp)
-        countdown.cancel()
+        if (countdown.cancel()) trialLog("waiting siren cancelled: another alarm ended first")
         siren.stop()
         stopLocation()
         banner?.hide()
@@ -242,6 +242,7 @@ class TrialService : Service() {
         }
 
         fun stop(context: Context) {
+            UpdateWatch.cancel(context)
             context.stopService(Intent(context, TrialService::class.java))
         }
 

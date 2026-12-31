@@ -21,4 +21,20 @@ class CountdownTest {
         runQueue()
         assertEquals(0, fired)
     }
+
+    @Test fun `cancel says whether something was waiting`() {
+        val countdown = Countdown({ _, _ -> }, {}, {})
+        assertEquals(false, countdown.cancel())
+        countdown.start(15_000)
+        assertEquals(true, countdown.cancel())
+        assertEquals(false, countdown.cancel())
+    }
+
+    @Test fun `nothing is waiting once it has run`() {
+        var posted: Runnable? = null
+        val countdown = Countdown({ task, _ -> posted = task }, {}, {})
+        countdown.start(15_000)
+        posted!!.run()
+        assertEquals(false, countdown.cancel())
+    }
 }

@@ -6,12 +6,21 @@ class Countdown(
     private val remove: (Runnable) -> Unit,
     action: () -> Unit,
 ) {
-    private val task = Runnable { action() }
+    private var waiting = false
+    private val task = Runnable {
+        waiting = false
+        action()
+    }
 
     fun start(delayMs: Long) {
         cancel()
+        waiting = true
         post(task, delayMs)
     }
 
-    fun cancel() = remove(task)
+    /** True if something was waiting. */
+    fun cancel(): Boolean {
+        remove(task)
+        return waiting.also { waiting = false }
+    }
 }

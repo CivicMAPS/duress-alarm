@@ -21,6 +21,7 @@
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
+        android:name=".TrialApp"
         android:allowBackup="false"
         android:label="Duress TRIAL"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
@@ -54,6 +55,10 @@
 
         <receiver
             android:name=".InstallResultReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".UpdateWatch$UpdateWatchReceiver"
             android:exported="false" />
 
         <receiver
