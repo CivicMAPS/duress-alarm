@@ -17,7 +17,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | 3 Service, SOS button, siren and location | Built; needs a real phone to prove |
 | 4 Volume-down x3 | Built; needs a real phone to prove |
 | 5 Self-update | Built; needs a real phone to prove |
-| 6 Phone test | Rounds 1 to 4 logged: `docs/trial/results.md`. Next: the owner runs `docs/trial/round-5.md` with version 13 |
+| 6 Phone test | Rounds 1 to 5 logged: `docs/trial/results.md`. Next: the owner runs `docs/trial/round-6.md` with version 15 |
 
 ## Decisions
 
@@ -29,7 +29,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Waiting on the owner
 
-- Round 5 results, above all the locked test: does the service come back after an update with nobody opening the app?
+- Round 6 results: location accuracy outdoors, the alarm screen over the lock, and the timed check bringing the service back on its own.
 - Later: a verified Android developer account, which PlateWatch will need too.
 - How this app and PlateWatch's Code 1 should relate.
 - One S26 Ultra for the trial, and later a second.
@@ -38,7 +38,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 - Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.
 - Builds signed with different keys cannot update each other. Until there is a release key, uninstall the old trial before installing a new build.
-- A self-update can force-stop the app, so neither the sticky service restart nor `MY_PACKAGE_REPLACED` can be relied on. Exact alarms survive it. Opening the app restores the service (proven). The alarm-based check is not yet proven on its own.
+- A self-update can force-stop the app (3 of 4 self-updates in the personal profile ended with no update message), so neither the sticky service restart nor `MY_PACKAGE_REPLACED` can be relied on. Exact alarms survive it. Opening the app restores the service (proven). The alarm-based check is not yet proven on its own.
 - Android allows one silent self-update every 30 seconds. A second request asks for a tap.
 - Play Protect blocks apps opened from a file if they declare accessibility, notification listener or SMS access. `build-trial.sh` checks for this. Volume-down x3 uses a media session instead.
 - Install in the personal profile, not Secure Folder: the blue folder badge shows the difference.
@@ -47,7 +47,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Build the trial
 
-`cd trial && ANDROID_HOME=/opt/android-sdk ./build-trial.sh` writes `trial/build/duress-trial-v13.apk` (raise `FIRST` in the script by two for each new trial). CI attaches the same file to each run.
+`cd trial && ANDROID_HOME=/opt/android-sdk ./build-trial.sh` writes `trial/build/duress-trial-v15.apk` (raise `FIRST` in the script by two for each new trial). CI attaches the same file to each run.
 
 Tests: `./gradlew testDebugUnitTest lintDebug`. There is no phone emulator in the build container.
 

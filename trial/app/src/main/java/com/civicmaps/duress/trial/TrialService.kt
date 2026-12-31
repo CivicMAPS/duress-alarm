@@ -101,10 +101,32 @@ class TrialService : Service() {
         if (Settings.canDrawOverlays(this)) {
             banner = AlarmBanner(this) { endAlarm("banner button") }.also { it.show() }
         }
-        if (phoneState(this) != "on") showOnLockScreen()
+        trialLog(powerSaving())
+        if (phoneState(this) != "on") {
+            showOnLockScreen()
+            handler.postDelayed(checkLockScreen, 1_500)
+        }
         findLocation()
         handler.postDelayed(checkSound, 2_000)
         handler.postDelayed(timeUp, ALARM_MS)
+    }
+
+    /** Once, with the screen off, Android never opened the alarm screen. "Appear on top" lets the app do it. */
+    private val checkLockScreen = Runnable {
+        if (alarmScreenMissing(phoneState(this), LockedAlarmActivity.showing)) {
+            val allowed = getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+            trialLog("lock screen alarm missing (full-screen allowed $allowed): opening it directly")
+            try {
+                startActivity(Intent(this, LockedAlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: RuntimeException) {
+                trialLog("could not open the lock screen alarm: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun powerSaving(): String {
+        val power = getSystemService(PowerManager::class.java)
+        return "power saving ${power.isPowerSaveMode}, location limit ${power.locationPowerSaveMode}"
     }
 
     private val timeUp = Runnable { endAlarm("time limit") }
@@ -137,6 +159,7 @@ class TrialService : Service() {
     private fun endAlarm(reason: String) {
         if (!siren.sounding) return
         handler.removeCallbacks(checkSound)
+        handler.removeCallbacks(checkLockScreen)
         handler.removeCallbacks(timeUp)
         if (countdown.cancel()) trialLog("waiting siren cancelled: another alarm ended first")
         siren.stop()
@@ -152,7 +175,7 @@ class TrialService : Service() {
         if (lockedTest) finishLockedTest()
     }
 
-    /** Siren from a low alarm volume, then a full-length alarm, then an update, with no one touching the phone. */
+    /** Siren from a low alarm volume, then a full-length alarm, then the service goes off and must come back, untouched. */
     private fun beginLockedTest() {
         lockedTest = true
         quiet.lower()
@@ -167,8 +190,9 @@ class TrialService : Service() {
         quiet.restore()
         wakeLock.acquire(60_000)
         handler.postDelayed({
-            trialLog("locked test: updating")
-            Updater(applicationContext).installBundledUpdate()
+            trialLog("locked test: switching the service off, the timed check should bring it back")
+            UpdateWatch.begin(applicationContext)
+            stopSelf()
         }, 5_000)
     }
 
@@ -205,7 +229,8 @@ class TrialService : Service() {
                     val seconds = (SystemClock.elapsedRealtime() - started) / 1000.0
                     trialLog(
                         String.format(
-                            Locale.UK, "location fix, accuracy %.0f m, after %.1f s", fix.accuracy, seconds,
+                            Locale.UK, "location fix from %s, accuracy %.0f m, after %.1f s",
+                            fix.provider, fix.accuracy, seconds,
                         ),
                     )
                 }
@@ -213,8 +238,11 @@ class TrialService : Service() {
             val request = LocationRequest.Builder(1_000)
                 .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
                 .build()
-            locations.requestLocationUpdates(LocationManager.FUSED_PROVIDER, request, mainExecutor, listener)
             fixes = listener
+            // One listener object keeps only its latest request per provider, so it can take both.
+            for (provider in listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER)) {
+                locations.requestLocationUpdates(provider, request, mainExecutor, listener)
+            }
         } catch (e: RuntimeException) {
             trialLog("location failed: ${e.javaClass.simpleName}")
         }

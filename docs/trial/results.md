@@ -82,6 +82,22 @@ Taken from the app's log.
 
 Version 13 adds a locked test that runs the siren from a low alarm volume, a full-length alarm and an update with nobody touching the phone.
 
+## Round 5 (31/12/2026, version 13, then its version 14 update)
+
+Taken from the app's log and the owner's answers.
+
+| What | Result |
+|---|---|
+| Update without opening the app | **Works.** The service was back within a second or so of the install, and the owner saw the SOS button before opening the app. This time Android sent its update message and did not force-stop the app, so the force stop does not happen every time |
+| Timed check after an update | Ran in the new version again, 3 updates out of 3. It has never yet had to do the restarting |
+| Siren from a low alarm volume | **Works.** Volume 1 went to 15 for the siren, back to 1, then to the owner's 15. The owner says it was loud |
+| Alarm screen over the lock | **Missing once.** In the locked test the siren played but the log never shows the alarm screen, and the screen was still off 2 s in. It appeared 1.4 minutes later in the next test. Cause unknown |
+| Location | First fixes of 513 m and 129 m. The 513 m one did not improve by a fifth or more in 10 s |
+
+The locked test's alarm was stopped by hand after 10 s, and **Install version 14** was pressed by hand just before the test did it.
+
+Version 15 opens the alarm screen itself if Android has not within 1.5 s, logs power saving at each alarm, and asks for GPS as well as Android's combined location. Android's power saving can switch location off or limit it when the screen is off or the app is in the background.
+
 ## What this changes in the real app
 
 - Holding SOS must tolerate a rolling thumb. Only leaving the button counts as a drag.
@@ -90,4 +106,6 @@ Version 13 adds a locked test that runs the siren from a low alarm volume, a ful
 - Warn during setup if the app is not in the personal profile.
 - Do not declare accessibility, notification listener or SMS access: Play Protect would block the install.
 - An update can force-stop the app and lose Android's "you were updated" message, leaving the officer unprotected without knowing. Remember that the officer is signed on, and restore the service from exact alarms and on opening. Check independently that the service is running, and have the server flag a signed-on phone that goes quiet.
+- Check that the alarm screen really appeared, and open it directly if not.
+- Readiness must check power saving, once round 6 shows what it does to location.
 - Only one update request at a time, and never two within 30 seconds.

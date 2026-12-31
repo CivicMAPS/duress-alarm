@@ -3,6 +3,9 @@ package com.civicmaps.duress.trial
 import android.app.Activity
 import android.os.Bundle
 
+/** [phone] is from [phoneState]. When the phone is in use the banner is enough. */
+fun alarmScreenMissing(phone: String, shown: Boolean) = phone != "on" && !shown
+
 /** Shown over the lock screen while the trial alarm sounds. */
 class LockedAlarmActivity : Activity() {
     private lateinit var panel: AlarmPanel
@@ -29,6 +32,8 @@ class LockedAlarmActivity : Activity() {
 
     companion object {
         private var open: LockedAlarmActivity? = null
+
+        val showing get() = open != null
 
         fun close() {
             open?.finish()
