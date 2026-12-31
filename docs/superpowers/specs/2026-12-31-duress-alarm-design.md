@@ -1,7 +1,7 @@
 # Field officer duress alarm: design
 
-Status: draft, awaiting approval. Items marked **(my call)** were chosen by the
-author, not requested, and are open to change.
+Status: approved by the owner on 2026-12-31. Items marked **(my call)** were chosen by the
+author and accepted with the design.
 
 ## Why
 
@@ -43,7 +43,7 @@ be tracked at any other time.
 
 - Officers sign on with an account an administrator created. It holds their
   last name and officer number.
-- **Signed on means active (my call).** Only signed-on phones show the SOS
+- **Signed on means active (confirmed by the owner).** Only signed-on phones show the SOS
   button and receive alarms. Officers sign off at the end of a shift.
 - Sign-on survives a restart once the phone has been unlocked. After 12 hours
   the app reminds the officer that they are still signed on; it never signs
