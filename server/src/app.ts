@@ -1,12 +1,15 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from './config.ts';
 import type { Database } from './db.ts';
+import { Limits } from './limits.ts';
 import { Refusal } from './refusal.ts';
+import { officerRoutes } from './routes/officer.ts';
 
 export async function buildApp(db: Database, config: Config): Promise<FastifyInstance> {
   // A hop count is not enough here: Fastify ignores it, and every caller would share one address.
   // Fastify's own request log holds addresses and full URLs, so it stays off.
-  const app = Fastify({ logger: false, trustProxy: config.trustedProxies ?? false, bodyLimit: 16 * 1024 });
+  const app = Fastify({ logger: false, trustProxy: config.trustedProxies ?? false, bodyLimit: 16 * 1024,
+    ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } });
 
   app.addHook('onResponse', async (req, reply) => {
     const route = req.routeOptions.url ?? 'unknown';
@@ -33,5 +36,7 @@ export async function buildApp(db: Database, config: Config): Promise<FastifyIns
       return reply.code(503).send({ ok: false });
     }
   });
+  const limits = new Limits(db, config.secretKey);
+  officerRoutes(app, db, limits);
   return app;
 }

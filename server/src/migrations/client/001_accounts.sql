@@ -52,10 +52,6 @@ create table readiness (
   heard_at timestamptz not null default now()
 );
 
--- Failed sign-ins, counted to slow down guessing. The key is a hash, never a name or address.
-create table failures (key_hash text not null, at timestamptz not null default now());
-create index failures_key on failures (key_hash, at);
-
 create table audit (
   id bigint generated always as identity primary key,
   at timestamptz not null default now(),
