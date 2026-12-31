@@ -31,7 +31,7 @@ class TrialService : Service() {
     ) { onTrigger("15-second timer") }
     private lateinit var siren: Siren
     private lateinit var wakeLock: PowerManager.WakeLock
-    private lateinit var screenOff: ScreenOffVolume
+    private lateinit var volumeKeys: VolumeKeys
     private val locations by lazy { getSystemService(LocationManager::class.java) }
     private var waitingForFix: LocationListener? = null
     private var button: SosButton? = null
@@ -63,21 +63,22 @@ class TrialService : Service() {
         } else {
             trialLog("SOS button not shown: \"Appear on top\" is off")
         }
-        screenOff = ScreenOffVolume(this) { onTrigger("volume-media-session") }
+        volumeKeys = VolumeKeys(this) { onTrigger("volume-keys") }
         instance = this
         trialLog("service started")
+        volumeKeysOn = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onDestroy() {
-        screenOffMethod = false
+        volumeKeysOn = false
         instance = null
         if (siren.sounding) endAlarm("service stopped")
         handler.removeCallbacksAndMessages(null)
         if (wakeLock.isHeld) wakeLock.release()
         button?.hide()
-        screenOff.disable()
+        volumeKeys.disable()
         trialLog("service stopped")
         super.onDestroy()
     }
@@ -225,13 +226,13 @@ class TrialService : Service() {
         private var instance: TrialService? = null
 
         val running get() = instance != null
-        /** Off again whenever the service restarts. */
-        var screenOffMethod = false
+        /** On whenever the service starts. */
+        var volumeKeysOn = false
             get() = field && running
             set(value) {
                 val service = instance ?: return
                 field = value
-                if (value) service.screenOff.enable() else service.screenOff.disable()
+                if (value) service.volumeKeys.enable() else service.volumeKeys.disable()
             }
 
         val alarming get() = instance?.siren?.sounding == true

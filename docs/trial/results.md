@@ -26,10 +26,17 @@ The owner's screenshot of version 5 carries what looks like the Secure Folder ba
 
 Version 5 was installed by hand over version 2, and its service restarted by itself in under a tenth of a second.
 
+## Blocked in the personal profile
+
+Google Play Protect refused version 5: "App blocked to protect your device", with no way past it. [Google's guidance](https://developers.google.com/android/play-protect/warning-dev-guidance) says it blocks apps opened from a browser, messaging app or file manager if they declare accessibility, notification listener or SMS access. The trial declared accessibility access for volume-down x3.
+
+Version 7 drops it. The media session method, which fired with the screen off in round 1, now runs with the screen on too. Android's source shows its limit: another app that starts playing media takes the keys, and calls and some apps such as the camera may use them first. Round 2 measures this.
+
 ## What this changes in the real app
 
 - Holding SOS must tolerate a rolling thumb. Only leaving the button counts as a drag.
 - The first location is often coarse. Show its accuracy circle, and keep updating until it is good.
 - A repeated press must never leave a second alarm waiting (found by Codex, seen in the log).
 - Warn during setup if the app is not in the personal profile.
+- Do not declare accessibility, notification listener or SMS access: Play Protect would block the install.
 - Only one update request at a time, and never two within 30 seconds.

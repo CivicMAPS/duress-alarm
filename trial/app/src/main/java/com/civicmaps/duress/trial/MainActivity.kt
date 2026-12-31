@@ -59,7 +59,7 @@ private fun TrialScreen(activity: Activity) {
     var states by remember { mutableStateOf(setupItems.map { it.isOn(context) }) }
     var log by remember { mutableStateOf(TrialLog.of(context).lines()) }
     var running by remember { mutableStateOf(TrialService.running) }
-    var screenOff by remember { mutableStateOf(TrialService.screenOffMethod) }
+    var volumeKeys by remember { mutableStateOf(TrialService.volumeKeysOn) }
     // Settings change outside the app, so look again every second while it is on screen.
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -67,7 +67,7 @@ private fun TrialScreen(activity: Activity) {
                 states = setupItems.map { it.isOn(context) }
                 log = TrialLog.of(context).lines()
                 running = TrialService.running
-                screenOff = TrialService.screenOffMethod
+                volumeKeys = TrialService.volumeKeysOn
                 delay(1000)
             }
         }
@@ -125,13 +125,13 @@ private fun TrialScreen(activity: Activity) {
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Experimental: screen-off method", Modifier.weight(1f))
+                Text("Volume down three times", Modifier.weight(1f))
                 Switch(
-                    checked = screenOff,
+                    checked = volumeKeys,
                     enabled = running,
                     onCheckedChange = {
-                        TrialService.screenOffMethod = it
-                        screenOff = TrialService.screenOffMethod
+                        TrialService.volumeKeysOn = it
+                        volumeKeys = TrialService.volumeKeysOn
                     },
                 )
             }

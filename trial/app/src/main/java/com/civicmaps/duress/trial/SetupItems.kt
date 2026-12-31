@@ -1,7 +1,6 @@
 package com.civicmaps.duress.trial
 
 import android.Manifest
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
@@ -9,8 +8,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
+import android.os.UserManager
 import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
 
 /** One thing the tester must allow. [isOn] returns null when Android gives no way to check. */
 class SetupItem(
@@ -32,6 +31,8 @@ fun appDetails(context: Context) =
 
 /** Precise location comes before background location because Android refuses them the other way round. */
 val setupItems = listOf(
+    // Android runs Secure Folder and the work profile as separate users.
+    SetupItem("In the personal profile", { it.getSystemService(UserManager::class.java).isSystemUser }),
     SetupItem(
         "Notifications", { it.has(Manifest.permission.POST_NOTIFICATIONS) },
         permission = Manifest.permission.POST_NOTIFICATIONS,
@@ -47,15 +48,6 @@ val setupItems = listOf(
     SetupItem(
         "Appear on top", { Settings.canDrawOverlays(it) },
         settings = page(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
-    ),
-    SetupItem(
-        "Volume button access (Accessibility > Installed apps)",
-        { context ->
-            context.getSystemService(AccessibilityManager::class.java)
-                .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-                .any { it.resolveInfo.serviceInfo.packageName == context.packageName }
-        },
-        settings = { Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
     ),
     SetupItem(
         "Full-screen notifications",

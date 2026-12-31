@@ -60,7 +60,7 @@ officer if something is switched off, and shows the status to administrators.
 | Needed for | Android permission or setting |
 |---|---|
 | Floating button, flashing banner | Appear on top |
-| Volume-down x3 | Accessibility service |
+| Volume-down x3 | None: a media session receives the keys |
 | Position during an alarm | Precise location, "Allow all the time" |
 | Alerts and full-screen alarm | Notifications, full-screen notifications |
 | Siren while in the background | Exact alarms, Do Not Disturb access |
@@ -79,7 +79,8 @@ app is open. The app still reads location only during an alarm.
    dragged to any edge. A tap does nothing except show "Hold for SOS". A thumb
    rolling inside the button still counts as a hold (phone trial).
 2. **Volume-down x3:** three separate presses within 1.5 seconds. Holding the
-   key does not count. Volume still changes normally.
+   key does not count. Volume still changes normally. It may not work while
+   another app plays media, in a call or in the camera; the trial measures this.
 
 There is no countdown. Quick volume presses are common, so false alarms are
 likely; the timing will be tuned during the pilot.
@@ -237,8 +238,10 @@ Whichever path arrives first raises the alarm; the alarm ID prevents doubles.
   entries.
 - **Location:** a location service started in the background fails unless
   background location is granted.
-- **Volume trigger:** Advanced Protection mode blocks accessibility services
-  from apps like this one. Readiness must detect that the service is off.
+- **Volume trigger:** Play Protect blocks installing an app from a file if it
+  declares accessibility access, so the trigger uses a media session instead.
+- **Developer verification:** Google expands this worldwide in 2027. The app
+  must be registered to a verified developer before the pilot.
 
 ## Over-the-air updates
 

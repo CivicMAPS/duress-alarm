@@ -17,7 +17,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | 3 Service, SOS button, siren and location | Built; needs a real phone to prove |
 | 4 Volume-down x3 | Built; needs a real phone to prove |
 | 5 Self-update | Built; needs a real phone to prove |
-| 6 Phone test | Round 1 log received: `docs/trial/results.md`. Next: the owner runs `docs/trial/round-2.md` with version 5 |
+| 6 Phone test | Round 1 log received: `docs/trial/results.md`. Next: the owner runs `docs/trial/round-2.md` with version 7 |
 
 ## Decisions
 
@@ -30,6 +30,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 ## Waiting on the owner
 
 - Round 2 results.
+- Later: a verified Android developer account, which PlateWatch will need too.
 - How this app and PlateWatch's Code 1 should relate.
 - One S26 Ultra for the trial, and later a second.
 
@@ -38,12 +39,14 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.
 - Builds signed with different keys cannot update each other. Until there is a release key, uninstall the old trial before installing a new build.
 - Android allows one silent self-update every 30 seconds. A second request asks for a tap.
-- An app in Samsung's Secure Folder may be unable to get accessibility access. Check for the blue folder badge first.
+- Play Protect blocks apps opened from a file if they declare accessibility, notification listener or SMS access. `build-trial.sh` checks for this. Volume-down x3 uses a media session instead.
+- Install in the personal profile, not Secure Folder: the blue folder badge shows the difference.
+- From 2027 Google expands developer verification worldwide: apps installed outside Play must be registered to a verified developer. Do this before the pilot.
 - Only `gh api` (REST) works, not `gh pr`.
 
 ## Build the trial
 
-`cd trial && ANDROID_HOME=/opt/android-sdk ./build-trial.sh` writes `trial/build/duress-trial-v5.apk` (raise `FIRST` in the script by two for each new trial). CI attaches the same file to each run.
+`cd trial && ANDROID_HOME=/opt/android-sdk ./build-trial.sh` writes `trial/build/duress-trial-v7.apk` (raise `FIRST` in the script by two for each new trial). CI attaches the same file to each run.
 
 Tests: `./gradlew testDebugUnitTest lintDebug`. There is no phone emulator in the build container.
 

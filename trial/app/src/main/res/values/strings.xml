@@ -1,4 +1,0 @@
-<resources>
-    <string name="volume_service">Duress TRIAL volume button</string>
-    <string name="volume_service_description">Watches only for three quick presses of volume down, to start the trial alarm. It cannot read your screen or what you type. This trial does not alert anyone.</string>
-</resources>

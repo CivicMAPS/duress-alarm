@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 # Raise FIRST by two for each new trial, so it installs over the last one's update.
-FIRST=5
+FIRST=7
 NEXT=$((FIRST + 1))
 OUT=build/duress-trial-v$FIRST.apk
 ASSET=app/src/main/assets/update.apk
@@ -33,6 +33,12 @@ check() {
   # Without this, Android will not put a very low alarm volume back after the siren.
   "$TOOLS/aapt2" dump permissions "$1" | grep "android.permission.MODIFY_AUDIO_SETTINGS" >/dev/null ||
     { echo "MODIFY_AUDIO_SETTINGS is missing" >&2; exit 1; }
+  # Play Protect refuses to install an app from a file if it declares any of these.
+  local manifest
+  manifest=$("$TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$1")
+  if grep -E "BIND_ACCESSIBILITY_SERVICE|BIND_NOTIFICATION_LISTENER_SERVICE|(READ|RECEIVE)_SMS" <<< "$manifest"; then
+    echo "Play Protect would block this app" >&2; exit 1
+  fi
   signer=$("$TOOLS/apksigner" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p')
   echo "$signer" > "$CHECK/signer$2"
   echo "version $2 signed by $signer"
