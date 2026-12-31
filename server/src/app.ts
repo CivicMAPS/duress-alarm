@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import type { Socket } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import cookie from '@fastify/cookie';
 import serveFiles from '@fastify/static';
@@ -30,6 +31,23 @@ export async function buildApp(db: Database, config: Config): Promise<FastifyIns
   const app = Fastify({ logger: false, trustProxy: config.trustedProxies ?? false, bodyLimit: 16 * 1024,
     ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } });
 
+  // Browsers open spare connections and send nothing. Node does not count those as idle, so one of
+  // them would keep a stopping server waiting and hold up a deploy.
+  const silent = new Set<Socket>();
+  let stopping = false;
+  app.server.on('connection', (socket) => {
+    silent.add(socket);
+    socket.once('close', () => silent.delete(socket));
+  });
+  app.server.on('request', (req) => silent.delete(req.socket));
+  app.server.on('upgrade', (req) => silent.delete(req.socket as Socket));
+  app.addHook('preClose', async () => {
+    stopping = true;
+    for (const socket of silent) socket.destroy();
+    // Longer than any answer takes, and well inside the 30 seconds AWS allows.
+    setTimeout(() => app.server.closeAllConnections(), 10_000).unref();
+  });
+
   app.addHook('onResponse', async (req, reply) => {
     const route = req.routeOptions.url ?? 'unknown';
     if (route !== '/api/health') config.log(`${req.method} ${route} ${reply.statusCode} ${Math.round(reply.elapsedTime)} ms`);
@@ -44,6 +62,8 @@ export async function buildApp(db: Database, config: Config): Promise<FastifyIns
   });
   app.addHook('onSend', async (_req, reply) => {
     reply.headers(HEADERS);
+    // Otherwise the connection stays open for another request that this server will not take.
+    if (stopping) reply.header('connection', 'close');
     if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
   });
 

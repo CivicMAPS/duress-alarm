@@ -14,7 +14,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 | Task | State |
 |---|---|
-| 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 91 server tests, 12 browser tests |
+| 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 94 server tests, 12 browser tests |
 | 8 AWS stack | Done, 12 tests. **Not deployed**: needs the owner's word and AWS access. About US$126 a month (`deploy/aws/README.md`) |
 | 9 Android app and design system | Done, 7 tests |
 | 10 Sign on and guided setup | Done, 45 tests in all |
@@ -54,6 +54,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 ## Traps
 
 - A phone's timers stop while it sleeps, but it still answers the server's pings. The server counts an answered ping as hearing from the phone, or every phone would show "Not heard from" overnight.
+- A connection that has sent nothing keeps Node from closing, so `app.ts` closes those itself when stopping. It made one page test fail in CI.
 - `injectWS` test phones do not answer pings unless `_autoPong` is set.
 - The app has no server address until one exists: build with `-PdrillServer=https://…` (`android/app/build.gradle.kts`).
 - Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.
