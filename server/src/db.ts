@@ -18,6 +18,9 @@ export interface Database {
 
 const CONTROL = 'duress_control';
 const MIGRATION_LOCK = 727301;
+/** A query unanswered for this long means the database is gone, so its connection is given up. */
+const QUERY_MS = 5_000;
+const MIGRATION_MS = 10 * 60_000;
 
 export function schemaFor(clientId: string): string {
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(clientId)) throw new Error('Not a client id.');
@@ -25,10 +28,13 @@ export function schemaFor(clientId: string): string {
 }
 
 /** Create the schema if needed and apply its missing migrations, one server at a time. */
-async function migrate(pool: pg.Pool, schema: string, folder: 'control' | 'client'): Promise<void> {
+async function migrate(base: pg.ClientConfig, schema: string, folder: 'control' | 'client'): Promise<void> {
   const dir = new URL(`./migrations/${folder}/`, import.meta.url);
-  const c = await pool.connect();
+  // Its own connection, because a migration may take far longer than a request is allowed.
+  const c = new pg.Client({ ...base, query_timeout: MIGRATION_MS, options: `-c search_path=${schema}` });
+  c.on('error', () => undefined);
   try {
+    await c.connect();
     await c.query('begin');
     await c.query('select pg_advisory_xact_lock($1)', [MIGRATION_LOCK]);
     await c.query(`create schema if not exists ${schema}`);
@@ -40,11 +46,9 @@ async function migrate(pool: pg.Pool, schema: string, folder: 'control' | 'clien
       await c.query('insert into schema_migrations (id) values ($1)', [file]);
     }
     await c.query('commit');
-  } catch (e) {
-    await c.query('rollback').catch(() => undefined);
-    throw e;
   } finally {
-    c.release();
+    // Closing without a commit undoes everything above.
+    await c.end().catch(() => undefined);
   }
 }
 
@@ -53,6 +57,8 @@ export async function openDatabase(url?: string, ca?: string): Promise<Database>
     ...(url ? { connectionString: url } : {}),
     ...(ca ? { ssl: { ca, rejectUnauthorized: true } } : {}),
     connectionTimeoutMillis: 5_000,
+    query_timeout: QUERY_MS,
+    keepAlive: true,
   };
   const pools = new Map<string, pg.Pool>();
   const open = (schema: string, max: number) => {
@@ -67,11 +73,11 @@ export async function openDatabase(url?: string, ca?: string): Promise<Database>
     return pool;
   };
   const control = open(CONTROL, 4);
-  const prepareClient = (id: string) => migrate(open(schemaFor(id), 8), schemaFor(id), 'client');
+  const prepareClient = (id: string) => migrate(base, schemaFor(id), 'client');
   const close = async () => { await Promise.all([...pools.values()].map((p) => p.end())); };
 
   try {
-    await migrate(control, CONTROL, 'control');
+    await migrate(base, CONTROL, 'control');
     for (const { id } of (await control.query<{ id: string }>('select id from clients order by created_at')).rows) await prepareClient(id);
   } catch (e) {
     await close();
@@ -87,7 +93,7 @@ export async function openDatabase(url?: string, ca?: string): Promise<Database>
       return { client: clientFromRow(rows[0]), pool: open(schemaFor(id), 8) };
     },
     async connect() {
-      const c = new pg.Client({ ...base, application_name: 'duress-listen', keepAlive: true });
+      const c = new pg.Client({ ...base, application_name: 'duress-listen' });
       await c.connect();
       return c;
     },
@@ -96,15 +102,22 @@ export async function openDatabase(url?: string, ca?: string): Promise<Database>
 
 export async function tx<T>(pool: pg.Pool, work: (c: pg.PoolClient) => Promise<T>): Promise<T> {
   const c = await pool.connect();
+  let broken: Error | undefined;
+  // Without this, Node would stop when the connection is lost during the work.
+  const lost = (e: Error) => { broken = e; };
+  c.on('error', lost);
   try {
     await c.query('begin');
     const out = await work(c);
     await c.query('commit');
     return out;
   } catch (e) {
-    await c.query('rollback').catch(() => undefined);
+    // A silent database would not answer a rollback either. Closing the connection undoes the work.
+    if ((e as Error).message === 'Query read timeout') broken ??= e as Error;
+    if (!broken) await c.query('rollback').catch(lost);
     throw e;
   } finally {
-    c.release();
+    c.off('error', lost);
+    c.release(broken);
   }
 }

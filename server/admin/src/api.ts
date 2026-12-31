@@ -47,26 +47,41 @@ export async function api<T = void>(method: string, path: string, body?: unknown
 }
 
 const REFRESH_MS = 5_000;
+/** Longer than two refreshes take, so one slow answer is not called old. */
+const OLD_MS = 12_000;
 
-/** Reads `path` now and every 5 seconds while the page is visible. `staleSince` is set while it cannot. */
+/**
+ * Reads `path` now and every 5 seconds while the page is visible. `staleSince` is set while
+ * it cannot, or while the server is not answering.
+ */
 export function useLive<T>(path: string) {
-  const [state, setState] = useState<{ path: string; data: T; at: number }>();
+  const [state, setState] = useState<{ path: string; data: T; at: number; got: number }>();
   const [failed, setFailed] = useState<{ path: string; code: string }>();
+  const [now, setNow] = useState(Date.now);
   const newest = useRef(0);
+  const waiting = useRef(false);
   const load = useCallback(async (automatic: boolean) => {
     const mine = ++newest.current;
+    waiting.current = true;
     try {
       const data = await api<T>('GET', path, undefined, automatic);
       if (mine !== newest.current) return;
-      setState({ path, data, at: serverNow() });
+      setState({ path, data, at: serverNow(), got: Date.now() });
       setFailed(undefined);
     } catch (e) {
       if (mine === newest.current) setFailed({ path, code: (e as ApiError).code });
+    } finally {
+      if (mine === newest.current) waiting.current = false;
     }
   }, [path]);
   useEffect(() => {
     void load(false);
-    const refresh = () => { if (!document.hidden) void load(true); };
+    const refresh = () => {
+      if (document.hidden) return;
+      setNow(Date.now());
+      // Asking again would throw away the answer still on its way.
+      if (!waiting.current) void load(true);
+    };
     const timer = setInterval(refresh, REFRESH_MS);
     document.addEventListener('visibilitychange', refresh);
     return () => {
@@ -77,5 +92,5 @@ export function useLive<T>(path: string) {
   }, [load]);
   const current = state?.path === path ? state : undefined;
   const problem = failed?.path === path ? failed.code : undefined;
-  return { data: current?.data, readAt: current?.at ?? 0, problem, staleSince: problem && current ? current.at : undefined, reload: () => load(false) };
+  return { data: current?.data, readAt: current?.at ?? 0, problem, staleSince: current && (problem || now - current.got > OLD_MS) ? current.at : undefined, reload: () => load(false) };
 }

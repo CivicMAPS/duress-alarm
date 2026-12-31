@@ -75,3 +75,13 @@ test('service status and licence are set separately', async () => {
 test('an unknown command shows the commands', async () => {
   expect(await run('explode')).toMatchObject({ code: 1, out: expect.stringContaining('create-client') });
 });
+
+test('a client left half made can be finished with the same command', async () => {
+  const { hash } = await password();
+  await db.control.query("insert into clients (id, code, name, time_zone) values (gen_random_uuid(), 'HALF', 'Typo', 'Australia/Perth')");
+  expect(await run('create-client', '--code', 'HALF', ...NEW, '--admin-hash', hash)).toMatchObject({ code: 0 });
+  const { client, pool } = (await findClientByCode(db, 'HALF'))!;
+  expect(client).toMatchObject({ name: 'Alpha Council', timeZone: 'Australia/Brisbane' });
+  expect((await pool.query("select 1 from accounts where role = 'administrator'")).rowCount).toBe(1);
+  expect(await run('create-client', '--code', 'HALF', ...NEW, '--admin-hash', hash)).toMatchObject({ code: 1, out: expect.stringContaining('already used') });
+});

@@ -25,6 +25,7 @@ export class Live {
   #listener: pg.Client | undefined;
   #timer: NodeJS.Timeout | undefined;
   #stopped = false;
+  #relistening = false;
 
   constructor(db: Database, config: Config) {
     this.#db = db;
@@ -117,35 +118,47 @@ export class Live {
 
   async #listen(): Promise<void> {
     const c = await this.#db.connect();
-    let lost = false;
-    const again = () => {
-      if (lost) return;
-      lost = true;
+    const lost = () => {
+      if (this.#listener !== c) return;
+      this.#listener = undefined;
       c.end().catch(() => undefined);
-      if (!this.#stopped) this.#relisten(100);
+      this.#relisten(100);
     };
-    c.on('error', again);
-    c.on('end', again);
+    c.on('error', lost);
+    c.on('end', lost);
     c.on('notification', (n) => {
       const notice = JSON.parse(n.payload ?? '{}') as Notice;
       this.#quietly(notice.kind === 'ended' ? this.#recheck(notice.sessionId) : this.#settings(notice.clientId));
     });
-    await c.query(`listen ${CHANNEL}`);
-    this.#listener = c;
+    try {
+      await c.query(`listen ${CHANNEL}`);
+    } catch (e) {
+      c.end().catch(() => undefined);
+      throw e;
+    }
     if (this.#stopped) await c.end();
+    else this.#listener = c;
   }
 
+  /** Only one of these runs at a time, however many things go wrong together. */
   #relisten(wait: number): void {
+    if (this.#stopped || this.#relistening) return;
+    this.#relistening = true;
     setTimeout(async () => {
-      if (this.#stopped) return;
+      let next: number | undefined;
       try {
-        await this.#listen();
+        if (this.#stopped) return;
+        if (!this.#listener) await this.#listen();
         // Notices sent while the connection was down are gone, so look at everything again.
         for (const id of [...this.#phones.keys()]) await this.#recheck(id);
         await this.#settings();
+        if (!this.#listener) next = 100; // Lost again meanwhile.
       } catch {
-        this.#relisten(Math.min(wait * 2, 5_000));
+        next = Math.min(wait * 2, 5_000);
+      } finally {
+        this.#relistening = false;
       }
+      if (next) this.#relisten(next);
     }, wait).unref();
   }
 

@@ -44,7 +44,7 @@ const commands: Record<string, (db: Database) => Promise<string>> = {
     const o = options(['code', 'name', 'time-zone', 'admin-email', 'admin-name', 'admin-hash']);
     const hash = checkHash(o['admin-hash']);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o['admin-email'])) throw new Error('--admin-email is not an email address.');
-    const made = await createClient(db, { code: o.code, name: o.name, timeZone: o['time-zone'] });
+    const made = await createClient(db, { code: o.code, name: o.name, timeZone: o['time-zone'] }, true);
     const { pool } = await db.forClient(made.id);
     await tx(pool, async (c) => {
       const { rows } = await c.query<{ id: string }>(

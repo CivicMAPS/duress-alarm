@@ -143,6 +143,14 @@ test('old information is never shown as current', async ({ page, world }) => {
   await expect(page.getByRole('alert')).toContainText(/Not updating since \d{2}:\d{2}/, { timeout: 15_000 });
 });
 
+test('a server that stops answering is noticed too', async ({ page, world }) => {
+  await world.addOfficer('4821', 'SMITH');
+  await world.signIn(page);
+  await expect(row(page, 'SMITH')).toBeVisible();
+  await page.route('**/api/admin/phones?*', () => undefined);
+  await expect(page.getByRole('alert')).toContainText(/Not updating since \d{2}:\d{2}/, { timeout: 20_000 });
+});
+
 test('settings ask for a second administrator and a recovery contact', async ({ page, world }) => {
   await world.signIn(page);
   await expect(page.getByText('Finish setting up')).toBeVisible();

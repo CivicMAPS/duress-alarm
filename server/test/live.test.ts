@@ -171,3 +171,16 @@ test('the list puts problems first, counts everyone and has pages', async () => 
   expect((await get('phones?search=name1')).rows.length).toBeGreaterThan(1);
   expect((await get('phones?search=%25')).rows).toEqual([]);
 });
+
+test('trouble with the database does not pile up listening connections', async () => {
+  const phone = await connect(await signOn((await officer()).number));
+  const listeners = async () => (await db.control.query("select pid from pg_stat_activity where application_name = 'duress-listen' and datname = current_database()")).rows;
+  await alpha.pool.query('alter table sessions rename to sessions_away');
+  await db.control.query("select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'duress-listen' and datname = current_database()");
+  await new Promise((r) => setTimeout(r, 2_000));
+  const during = (await listeners()).length;
+  await alpha.pool.query('alter table sessions_away rename to sessions');
+  expect(during).toBeLessThanOrEqual(2); // One for each server copy.
+  await vi.waitFor(async () => expect(await listeners()).toHaveLength(2), { timeout: 8_000 });
+  phone.ws.terminate();
+});
