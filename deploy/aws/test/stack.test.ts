@@ -56,6 +56,11 @@ test('deploying uses its own AWS roles, which GitHub may use only from main', ()
   expect(readFileSync(new URL('../setup.sh', import.meta.url), 'utf8')).toContain('--qualifier duress ');
 });
 
+test('the setup lists public domains', () => {
+  // `!Config.PrivateZone` means (!Config).PrivateZone to the AWS tools, and lists nothing.
+  expect(readFileSync(new URL('../setup.sh', import.meta.url), 'utf8')).toContain('HostedZones[?Config.PrivateZone==`false`].[Name,Id]');
+});
+
 test('only the server can reach the database', () => {
   const [database] = only('AWS::RDS::DBInstance');
   const group = database.VPCSecurityGroups[0];

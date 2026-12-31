@@ -32,6 +32,12 @@ git clone --depth 1 https://github.com/CivicMAPS/duress-alarm.git && bash duress
 
 It shows the account and asks before changing anything. It makes the permission (`setup.yaml`) and CDK's own roles and storage, kept apart from PlateWatch's. At the end it prints two values for step 2.
 
+On a phone, CloudShell reconnects when you switch apps, which stops the script. This keeps it going, and `cat setup.log` shows the result:
+
+```bash
+echo yes | nohup bash duress-alarm/deploy/aws/setup.sh > setup.log 2>&1 &
+```
+
 **2. In GitHub.** In this repository: Settings, Secrets and variables, Actions.
 
 | Tab | Name | Value |
