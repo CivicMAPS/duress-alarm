@@ -1,0 +1,37 @@
+# Handoff
+
+Read this first. Where it differs from `git log` or GitHub, trust those.
+
+## Position
+
+- Design approved by the owner on 31/12/2026: `docs/superpowers/specs/2026-12-31-duress-alarm-design.md`.
+- Working on the phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`.
+- Branch `claude/fervent-faraday-xv0iqv`, PR #1.
+
+## Phone trial progress
+
+| Task | State |
+|---|---|
+| 1 Project and trigger rules | Next |
+| 2 Log and permission checklist | To do |
+| 3 Service, SOS button, siren and location | To do |
+| 4 Volume-down x3 | To do |
+| 5 Self-update | To do |
+| 6 Phone test | To do; needs the owner's S26 Ultra |
+
+## Decisions
+
+- Install in the personal profile. Only signed-on users receive alarms.
+- PlateWatch uses neither the "appear on top" nor the accessibility permission, so it does not prove those here. That is why the trial comes first.
+- The design uses Firebase. PlateWatch's server and app updates already run on AWS, so confirm the choice with the owner before planning the server.
+
+## Waiting on the owner
+
+- Make this repository private, or confirm that public is intended.
+- One S26 Ultra for the trial, and later a second.
+
+## Traps
+
+- Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.
+- Builds signed with different keys cannot update each other. Until there is a release key, uninstall the old trial before installing a new build.
+- Only `gh api` (REST) works, not `gh pr`.
