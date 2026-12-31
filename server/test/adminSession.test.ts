@@ -45,11 +45,11 @@ test('a new administrator sets a password, then an authenticator, then is signed
 
 test('next time the code is asked for, and a used code is refused', async () => {
   const { email } = await admin();
-  const { uri } = await signInNew(app, 'ALPHA', email, PASSWORD);
+  const { uri, used } = await signInNew(app, 'ALPHA', email, PASSWORD);
   const r = (await signIn(email)).json();
   expect(r.next).toBe('code');
   expect((await post(app, 'enrol', { challenge: r.challenge })).json().error).toBe('wrong_step');
-  expect((await post(app, 'verify', { challenge: r.challenge, totp: codeFrom(uri) })).json()).toEqual({ error: 'wrong_code' });
+  expect((await post(app, 'verify', { challenge: r.challenge, totp: used })).json()).toEqual({ error: 'wrong_code' });
   expect((await post(app, 'verify', { challenge: r.challenge, totp: codeFrom(uri, 1) })).statusCode).toBe(204);
   expect((await post(app, 'verify', { challenge: r.challenge, totp: codeFrom(uri, 1) })).json()).toEqual({ error: 'start_again' });
 });

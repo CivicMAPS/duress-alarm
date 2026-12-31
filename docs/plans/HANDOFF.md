@@ -22,6 +22,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | 12 End-to-end proof | Done: `android/end-to-end.sh` runs the app's own code against a real server, and in CI. The phone test is written (`docs/testing/accounts-and-readiness.md`) and waits for a test server |
 | Final independent review | Done on `53ae9d2`: nothing critical, 7 important and 8 smaller findings, all 15 fixed with tests. Reconnecting while asleep needs phone test step 15 to prove |
 | Codex review | Clean. PR #2 merged on 31/12/2026 |
+| Two tests that failed at random on `main` | Fixed in PR #3. Both were faults in the tests, about timing, not in the app or server |
 
 ## Phone trial progress
 

@@ -2,6 +2,7 @@ package com.civicmaps.duress.live
 
 import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowPowerManager
+import org.robolectric.shadows.ShadowSystemClock
 import android.os.SystemClock
 import android.net.ConnectivityManager
 import android.app.AlarmManager
@@ -37,7 +38,21 @@ class LiveServiceTest {
 
     @Before fun signOn() = app.store.save(session)
 
-    private fun start(): ServiceController<LiveService> = Robolectric.buildService(LiveService::class.java).create().startCommand(0, 1).also { ShadowLooper.idleMainLooper() }
+    private fun start(): ServiceController<LiveService> {
+        val before = app.live.state.value
+        ShadowSystemClock.advanceBy(Duration.ofMillis(1))
+        val service = Robolectric.buildService(LiveService::class.java).create().startCommand(0, 1)
+        // The connection starts on another thread and notes the time. Wait for it, or a test that moves
+        // the clock on can have it note a later time, and the loss of connection then seems new.
+        val giveUp = System.nanoTime() + 10_000_000_000
+        while (app.live.state.value == before) {
+            check(System.nanoTime() < giveUp) { "The connection did not start." }
+            Thread.sleep(1)
+        }
+        ShadowLooper.idleMainLooper()
+        return service
+    }
+
     private fun afterCheck() = ShadowLooper.idleMainLooper(66, java.util.concurrent.TimeUnit.SECONDS)
     private fun title(id: Int): String? = notices.getNotification(id)?.extras?.getString(Notification.EXTRA_TITLE)
 
