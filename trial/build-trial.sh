@@ -26,6 +26,9 @@ check() {
     *"name='com.civicmaps.duress.trial' versionCode='$2'"*) ;;
     *) echo "Unexpected APK: $info" >&2; exit 1 ;;
   esac
+  # Without this, Android will not put a very low alarm volume back after the siren.
+  "$TOOLS/aapt2" dump permissions "$1" | grep "android.permission.MODIFY_AUDIO_SETTINGS" >/dev/null ||
+    { echo "MODIFY_AUDIO_SETTINGS is missing" >&2; exit 1; }
   signer=$("$TOOLS/apksigner" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p')
   echo "$signer" > "$CHECK/signer$2"
   echo "version $2 signed by $signer"

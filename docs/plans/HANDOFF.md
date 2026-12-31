@@ -50,3 +50,4 @@ An independent review found eight problems and all were fixed before the app wen
 
 - A `MediaSession` needs a callback, or Android never passes it volume keys.
 - Android 17 can ignore volume changes made before the foreground service starts. Keep the saved volume until the change reads back.
+- Without `MODIFY_AUDIO_SETTINGS`, Android will not restore a very low alarm volume (found by Codex).

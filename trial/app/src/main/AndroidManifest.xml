@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Lets the siren play from the background on Android 17. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Lets the siren put back an alarm volume lower than Android allows other apps to set. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
