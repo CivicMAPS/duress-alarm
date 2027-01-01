@@ -67,6 +67,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Every primary feature works on its own. Linking to PlateWatch's Code 1 is an optional switch, off by default (owner, 31/12/2026), so products can be licensed alone or as a suite. Details in the design under "On its own, or with PlateWatch".
 - Clients are kept apart from the first version, one schema per client as in PlateWatch (author's call, told to the owner 31/12/2026).
 - No separate help button on the locked red page: two alarms at the same time are very unlikely (owner, 1/1/2027).
+- Alarms are rare: a few in years of service, one at a time, two at the very most (owner, 1/1/2027). Put the testing into one alarm always getting through, not into many at once.
 - Google Maps may be used for this app: the owner's legal team confirmed it with Google (owner, 1/1/2027). The owner keeps the written answer.
 - The web page gets a live map of active alarms, only for a new Control room role, after the phone map (owner, 1/1/2027). The owner's limit: stay on the primary build, add no workforce features. Part C of the location plan lists what is in and out.
 - Location is allowed in the personal profile on phones the organisation owns (owner, 1/1/2027). Not on officers' own phones.
