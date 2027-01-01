@@ -38,7 +38,7 @@ class PositionsTest {
                {"id":"b","officer":null,"route":null}]}""",
         )
         assertEquals(Fix(0.01, 0.02, 8.5f, 96_000), places["a"]!!.officer)
-        assertEquals(Coming(metres = 2224, at = 99_000), places["a"]!!.coming["3307"])
+        assertEquals("as old as the older of the two positions", Coming(metres = 2224, at = 96_000), places["a"]!!.coming["3307"])
         assertNull(places["a"]!!.coming["5190"])
         assertEquals(Places(), places["b"])
         assertEquals("never in a log", "Places", places["a"].toString())
