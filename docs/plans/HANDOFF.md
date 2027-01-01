@@ -76,6 +76,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 In `android/`, with `ANDROID_HOME` set: `./gradlew testDrillDebugUnitTest lintDrillDebug assembleDrillDebug`, `./check-apk.sh <apk> <id>` and `./end-to-end.sh` (needs PostgreSQL and `npm ci` in `server/`). Pictures of every screen are written to `android/app/build/screens`.
 
+To put the test copy on a phone: GitHub, Actions, Android, the latest run, `duress-test.apk` at the bottom. It needs a GitHub sign-in. Each build is signed with a new key, so uninstall the old copy first.
+
 ## Build the trial
 
 `cd trial && ANDROID_HOME=/opt/android-sdk ./build-trial.sh` writes `trial/build/duress-trial-v17.apk` (raise `FIRST` in the script by two for each new trial). CI attaches the same file to each run.
