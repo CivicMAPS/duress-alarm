@@ -6,7 +6,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 - Design approved by the owner on 31/12/2026: `docs/superpowers/specs/2026-12-31-duress-alarm-design.md`.
 - Screens: all 36 are drawn in `docs/design/index.html`, approved by the owner on 31/12/2026.
-- Next plan: `docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`. Approved 31/12/2026, built task by task in one session. See the table below.
+- **Next: `docs/superpowers/plans/2027-01-01-alarms.md`, written 1/1/2027 and waiting for the owner's approval.** Nothing in it is built yet.
+- Accounts and readiness (`docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`) is built, merged and running on the test server. See the table below.
 - Phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`. One short round is left.
 - PR #1 (trial, design, screens, plan) merged on 31/12/2026. PR #2 (accounts, administrator page, phone readiness) merged the same day. Work continues on the same branch name, `claude/fervent-faraday-xv0iqv`, in a new PR each time.
 
@@ -42,7 +43,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - The repository stays public for now and goes private later (owner, 31/12/2026).
 - The decisions carried over from the CivicMAPS rebuild are confirmed for this app (owner, 31/12/2026).
 - The app follows the CivicMAPS Design System (owner, 31/12/2026).
-- The server runs on AWS like PlateWatch, as its own stack, with two server copies and a standby database (owner, 31/12/2026: "if suitable"). Firebase is used only for push.
+- The server runs on AWS like PlateWatch, as its own stack, with two server copies and a standby database (owner, 31/12/2026: "if suitable"). Firebase is used only for push, as an empty wake-up signal (rules in the design, 1/1/2027; the owner has not yet confirmed them).
 - The test version runs without spares. Live keeps two servers and the standby database: lean must not cost uptime, speed or reliability (owner, 31/12/2026).
 - Nothing is included, in test or live, unless the intended use or its reliability needs it (owner, 31/12/2026). The reason for each paid part is in `deploy/aws/README.md`.
 - Every primary feature works on its own. Linking to PlateWatch's Code 1 is an optional switch, off by default (owner, 31/12/2026), so products can be licensed alone or as a suite. Details in the design under "On its own, or with PlateWatch".
@@ -50,13 +51,16 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Waiting on the owner
 
-- The first client and administrator on the test server (`deploy/aws/new-client.sh` in CloudShell), then the 16-step phone test (`docs/testing/accounts-and-readiness.md`) with the test copy.
+- Approval of the alarms plan.
+- The rest of the phone test (`docs/testing/accounts-and-readiness.md`). Setup and sign-on passed on the owner's S26 Ultra on 1/1/2027, and the administrator page showed the phone as READY. Nothing reported yet on overnight, restart, lost signal or a second phone.
+- For location: a Google Maps key. For push alerts: a free Firebase project.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.
 - One S26 Ultra for the trial, and later a second.
 
 ## Traps
 
+- Since Android 15 an app cannot override Do Not Disturb. Until the alarms plan is built, READY checks only that the app has access, not that alarms are allowed.
 - A phone's timers stop while it sleeps, but it still answers the server's pings. The server counts an answered ping as hearing from the phone, or every phone would show "Not heard from" overnight.
 - A connection that has sent nothing keeps Node from closing, so `app.ts` closes those itself when stopping. It made one page test fail in CI.
 - `injectWS` test phones do not answer pings unless `_autoPong` is set.

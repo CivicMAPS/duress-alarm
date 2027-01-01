@@ -188,7 +188,9 @@ this is recorded as "Closed by administrator" (my call).
 
 Every other signed-on phone gets, at once:
 
-- a siren at full alarm volume, even in silent mode or Do Not Disturb;
+- a siren at full alarm volume, even in silent mode, and in Do Not Disturb while
+  it allows alarms. Android 15 and later do not let an app override Do Not
+  Disturb, so a phone set to block alarms shows **Not ready** (corrected 01/01/2027);
 - repeating burst vibration;
 - a flashing red banner over any app, or full screen if locked. It flashes at
   no more than 2 Hz to avoid triggering seizures (my call).
@@ -289,8 +291,17 @@ This is the live setup. The test version runs one server and no standby, to save
   time and deleted when the alarm ends. PostgreSQL empties unlogged tables when
   a backup is restored, so old positions cannot come back. The server plan must
   prove this on a restored copy.
-- **Push:** a Firebase project used only for FCM. Messages carry the alarm ID
-  and nothing about the officer or place.
+- **Push:** a Firebase project used only for FCM, as a wake-up signal. The
+  message says only "check in". It holds no name, number, client, alarm ID or
+  location, and the phone then asks our own server over its signed-in
+  connection. Google therefore holds an app installation ID, which only our
+  server can match to an officer, and can see when a phone was woken. FCM may
+  process this outside Australia, so it goes in each client's privacy
+  assessment. No Firebase sign-in, analytics, crash reports or database.
+  Separate projects for test and live. The server uses short-lived access from
+  its AWS role, with no stored Google key (to be proven in the push plan).
+  Alarms still work with push switched off or Google unavailable (rules set
+  01/01/2027).
 - **Google Maps SDK** draws the map. The **Routes API** is called only from the
   server, so its key is never in the app. ETAs refresh at most every 30 seconds
   per responder to limit cost.
@@ -302,7 +313,8 @@ Positions update about every 3 seconds during an alarm.
 
 A high-priority push message can be delayed or downgraded. While signed on, the
 app therefore also keeps a live database connection in a foreground service.
-Whichever path arrives first raises the alarm; the alarm ID prevents doubles.
+A push message only wakes the phone to fetch the alarm from our server; the
+alarm ID prevents doubles.
 
 ### Android 17 rules that must be met
 
