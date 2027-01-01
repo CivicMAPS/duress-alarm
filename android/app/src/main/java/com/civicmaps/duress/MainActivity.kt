@@ -28,7 +28,10 @@ import com.civicmaps.duress.alarm.AlarmPages
 import com.civicmaps.duress.alarm.AlarmScreen
 import com.civicmaps.duress.alarm.ButtonPlace
 import com.civicmaps.duress.alarm.CancelCheck
+import com.civicmaps.duress.alarm.Where
 import com.civicmaps.duress.live.LiveService
+import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.directions
 import com.civicmaps.duress.session.PasswordModel
 import com.civicmaps.duress.session.SignOnModel
 import com.civicmaps.duress.session.SignOnScreen
@@ -107,7 +110,7 @@ class MainActivity : ComponentActivity() {
             pages = at
             if (state.own != null) askSignOff = false
         }
-        at.page(state)?.let { return AlarmScreen(it, s.number, check.needed, alarmActions) }
+        at.page(state)?.let { return AlarmScreen(it, s.number, check.needed, alarmActions, where()) }
         val lowest by duress.live.minAppVersion.collectAsState()
         when (page) {
             Page.Setup -> SetupPages()
@@ -118,13 +121,7 @@ class MainActivity : ComponentActivity() {
             )
             Page.Home -> {
                 val connection by duress.live.state.collectAsState()
-                var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-                LaunchedEffect(connection) {
-                    while (true) {
-                        now = SystemClock.elapsedRealtime()
-                        delay(1_000)
-                    }
-                }
+                val now = now(connection)
                 HomeScreen(
                     s, homeState(null, setup.checks, connection, now, lowest, BuildConfig.VERSION_NAME), connection, now,
                     HomeActions(fix = { openSetup(); setup.begin() }, signOff = { askSignOff = false; duress.signOff() }, settings = { page = Page.Settings }, stay = { askSignOff = false }, alarms = { pages = pages.reopened() }),
@@ -132,6 +129,30 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /** Counts on every second, and at once when [news] changes. */
+    @Composable
+    private fun now(news: Any): Long {
+        var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+        LaunchedEffect(news) {
+            while (true) {
+                now = SystemClock.elapsedRealtime()
+                delay(1_000)
+            }
+        }
+        return now
+    }
+
+    @Composable
+    private fun where(): Where {
+        val places by duress.places.collectAsState()
+        val mine by duress.mine.collectAsState()
+        val now = now(places)
+        // Location can be switched off without leaving the app.
+        val allowed = remember(now, returns) { SetupChecks.isOn(this, SetupItem.Location) }
+        val directions = remember(returns) { directions(this, Fix(0.0, 0.0, 0f, 0)) != null }
+        return Where(now, places, mine, allowed, directions)
     }
 
     private val check = CancelCheck(this)
@@ -144,6 +165,14 @@ class MainActivity : ComponentActivity() {
             val state = duress.desk.state.value
             if (state.own == null && state.ended != null) duress.desk.seen() else pages = pages.back(state)
         },
+        directions = { to ->
+            try {
+                directions(this, to)?.let(::startActivity)
+            } catch (_: ActivityNotFoundException) {
+                returns++ // The map app has gone, so the button goes too.
+            }
+        },
+        allowLocation = { turnOn(SetupItem.Location) },
     )
 
     private fun openSetup() {

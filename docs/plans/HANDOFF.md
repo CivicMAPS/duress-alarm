@@ -6,7 +6,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 - Design approved by the owner on 31/12/2026: `docs/superpowers/specs/2026-12-31-duress-alarm-design.md`.
 - Screens: all 36 are drawn in `docs/design/index.html`, approved by the owner on 31/12/2026.
-- **Alarms: `docs/superpowers/plans/2027-01-01-alarms.md`, approved by the owner on 1/1/2027. Built on PR #9.** After the merge: the owner starts Deploy, then installs 0.2.0, then `docs/testing/alarms.md`. Next after that: location and maps.
+- **Alarms: `docs/superpowers/plans/2027-01-01-alarms.md`, approved by the owner on 1/1/2027. Built and merged (PR #9) on 1/1/2027.** The owner merged it without Codex this once, because Codex had reached its usage limit. Deployed the same day, and the owner has 0.2.0 installed and signed on. Next for the owner: `docs/testing/alarms.md`.
+- **Location and maps: `docs/superpowers/plans/2027-01-01-location-and-maps.md`, being built since 1/1/2027, on PR #10.** Part A (positions and distance) first, then Part B (map and arrival times). Tasks 1 to 4 (Part A) are done: the server keeps and shares positions, the phone sends its own during an alarm, and the alarm pages show distance, accuracy and age. Task 7 for Part A: the end-to-end test covers positions, a database killed mid-alarm came back with no positions and the alarm kept, and the phone test is `docs/testing/location.md`. The independent review is done and all it found is fixed. The owner allowed invented open-ocean points in test data (1 Jan 2027, in `AGENTS.md`) and asked for PR #10 to be merged once its checks and Codex pass. Then: the owner runs Deploy, before any phone gets 0.3.0. Do not roll the server back below this version while 0.3.0 phones are in use. The server must be deployed before a phone with this version is used.
 - Accounts and readiness (`docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`) is built, merged and running on the test server. See the table below.
 - Phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`. One short round is left.
 - PR #1 (trial, design, screens, plan) merged on 31/12/2026. PR #2 (accounts, administrator page, phone readiness) merged the same day. Work continues on the same branch name, `claude/fervent-faraday-xv0iqv`, in a new PR each time.
@@ -22,7 +23,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | 6 Receiving: siren, banner and locked screen | Done |
 | 7 Alarm pages and cancelling | Done. Cancelling asks for the fingerprint or screen lock |
 | 3 Administrator's Alarms and Records pages | Done: 127 server tests, 17 page tests |
-| 8 Proof | `android/end-to-end.sh` passes with two phones, including a server restart and a server that is away. The phone test is `docs/testing/alarms.md`. Version 0.2.0. The independent review found nothing critical, 8 important and 4 smaller things, all 12 fixed with tests. 217 app tests, 128 server tests. Left: Codex on PR #9 |
+| 8 Proof | `android/end-to-end.sh` passes with two phones, including a server restart and a server that is away. The phone test is `docs/testing/alarms.md`. Version 0.2.0. The independent review found nothing critical, 8 important and 4 smaller things, all 12 fixed with tests. 217 app tests, 128 server tests. Merged |
 
 ## Accounts and readiness progress
 
@@ -62,13 +63,15 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Every primary feature works on its own. Linking to PlateWatch's Code 1 is an optional switch, off by default (owner, 31/12/2026), so products can be licensed alone or as a suite. Details in the design under "On its own, or with PlateWatch".
 - Clients are kept apart from the first version, one schema per client as in PlateWatch (author's call, told to the owner 31/12/2026).
 - No separate help button on the locked red page: two alarms at the same time are very unlikely (owner, 1/1/2027).
+- Google Maps may be used for this app: the owner's legal team confirmed it with Google (owner, 1/1/2027). The owner keeps the written answer.
+- Location is allowed in the personal profile on phones the organisation owns (owner, 1/1/2027). Not on officers' own phones.
 
 ## Waiting on the owner
 
 - The rest of the phone test (`docs/testing/accounts-and-readiness.md`). Setup and sign-on passed on the owner's S26 Ultra on 1/1/2027, and the administrator page showed the phone as READY. Nothing reported yet on overnight, restart, lost signal or a second phone.
-- For location: a Google Maps key. For push alerts: a free Firebase project.
+- For the map: two Google keys and a test signing key. Steps come with Task 5 of the location plan. For push alerts: a free Firebase project.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
-- Later: a verified Android developer account, which PlateWatch will need too.
+- The test key and registering the test copy with Google: `android/README.md`. The owner has a verified developer account (1/1/2027).
 - One S26 Ultra for the trial, and later a second.
 
 ## Traps
@@ -76,6 +79,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - The siren and the officer's own pulses share one vibrator, and stopping either stops both. In `LiveService.alarms` the siren goes last.
 - On a locked phone with a colleague's siren sounding, neither trigger works: Android hides the SOS button and volume presses are taken as quietening. One tap on "Acknowledge and respond" and 3 seconds later volume down works again. The red page gets no button of its own (see Decisions).
 - Since Android 15 an app cannot override Do Not Disturb. READY therefore needs "Alarms" allowed, both in the officer's own rules and in whatever is on right now.
+- Install 0.3.0 only after the test server has been deployed from the same `main`. An older server drops the connection of a phone that sends a position.
 - Install 0.2.0 only after the test server has been deployed from the same `main`. With the older server every alarm stays "Not sent yet".
 - A phone's timers stop while it sleeps, but it still answers the server's pings. The server counts an answered ping as hearing from the phone, or every phone would show "Not heard from" overnight.
 - A connection that has sent nothing keeps Node from closing, so `app.ts` closes those itself when stopping. It made one page test fail in CI.
@@ -83,6 +87,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - `injectWS` test phones do not answer pings unless `_autoPong` is set.
 - The test copy uses the test server (`drillServer` in `android/gradle.properties`). The live copy has no server address until one exists: `-PliveServer=https://…`.
 - Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.
+- Test builds are release builds, not debug ones, since 1/1/2027. They are signed with the secret `TEST_SIGNING_KEY` once the owner has set it.
 - Builds signed with different keys cannot update each other. Until there is a release key, uninstall the old trial before installing a new build.
 - A self-update can force-stop the app (4 of 5 self-updates in the personal profile ended with no update message), so neither the sticky service restart nor `MY_PACKAGE_REPLACED` can be relied on. Exact alarms survive it. Opening the app and the alarm-based check both restore the service (each proven on its own).
 - Android allows one silent self-update every 30 seconds. A second request asks for a tap.
@@ -95,7 +100,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Check the app
 
-In `android/`, with `ANDROID_HOME` set: `./gradlew testDrillDebugUnitTest lintDrillDebug assembleDrillDebug`, `./check-apk.sh <apk> <id>` and `./end-to-end.sh` (needs PostgreSQL and `npm ci` in `server/`). Pictures of every screen are written to `android/app/build/screens`.
+In `android/`, with `ANDROID_HOME` set: `./gradlew testDrillDebugUnitTest lintDrillDebug assembleDrillRelease`, `./check-apk.sh <apk> <id>` and `./end-to-end.sh` (needs PostgreSQL and `npm ci` in `server/`). Pictures of every screen are written to `android/app/build/screens`.
 
 To put the test copy on a phone: GitHub, Actions, Android, the latest run, `duress-test.apk` at the bottom. It needs a GitHub sign-in. Each build is signed with a new key, so uninstall the old copy first.
 

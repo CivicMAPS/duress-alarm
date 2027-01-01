@@ -7,6 +7,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import com.civicmaps.duress.DuressApp
+import com.civicmaps.duress.location.Coming
 import com.civicmaps.duress.session.Session
 import java.util.concurrent.TimeUnit
 import org.junit.After
@@ -227,6 +228,24 @@ class RaisingTest {
         assertNull(popup())
         raising.show(active("TAYLOR", "JONES"))
         assertTrue(popup()!!.startsWith("TAYLOR"))
+    }
+
+    @Test
+    fun `C5 the distance joins the news about a colleague as soon as it is known, without showing it longer`() {
+        raising.show(active())
+        raising.distances(mapOf("JONES" to Coming(1_900, 0)))
+        assertNull("only with news", popup())
+        raising.distances(emptyMap())
+        raising.show(active("JONES"))
+        later(4_000)
+        raising.distances(mapOf("JONES" to Coming(1_900, SystemClock.elapsedRealtime() - 31_000)))
+        assertEquals("not an old one", "JONES JONES is responding Tap to see who is coming.", popup())
+        raising.distances(mapOf("JONES" to Coming(1_900, SystemClock.elapsedRealtime())))
+        assertEquals("JONES JONES is responding 1.9 km away. Tap to see who is coming.", popup())
+        later(3_100)
+        assertNull(popup())
+        raising.distances(mapOf("JONES" to Coming(1_800, 0)))
+        assertNull(popup())
     }
 
     @Test

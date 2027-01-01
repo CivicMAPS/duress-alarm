@@ -1,6 +1,8 @@
 package com.civicmaps.duress.live
 
 import com.civicmaps.duress.alarm.AlarmNews
+import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.Places
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.Session
 import com.civicmaps.duress.session.SessionStore
@@ -114,6 +116,23 @@ class LiveClientTest {
     }
 
     @Test
+    fun `a position goes over the open connection with its true age, and nowhere else`() {
+        client = LiveClient(store, server.url("/"), OkHttpClient(), "0.1.0", { setup }, { 20_000 })
+        val fix = Fix(0.01, 0.0717, 8f, 15_500)
+        assertEquals("before connecting", false, client.send(fix))
+        accept()
+        scope.launch { client.run() }
+        waitFor { it is Connection.Live }
+        got.next()
+        assertTrue(client.send(fix))
+        assertEquals("""{"type":"position","lat":0.01,"lon":0.0717,"accuracy":8.0,"age":4500}""", got.next())
+        store.clear(EndReason.SignedOff)
+        waitFor { it is Connection.Reconnecting }
+        val giveUp = System.nanoTime() + 4_000_000_000
+        while (client.send(fix)) check(System.nanoTime() < giveUp)
+    }
+
+    @Test
     fun `a change is reported at once, and otherwise on a timer`() {
         accept()
         start(reportMs = 300)
@@ -151,6 +170,18 @@ class LiveClientTest {
             send("""{"type":"alarms","revision":8,"alarms":[]}""")
         }
         assertEquals(listOf("connected", "7 JONES", "8 "), List(3) { events.next() })
+    }
+
+    @Test
+    fun `positions are passed on with this phone's time, and a strange one is skipped`() {
+        val got = LinkedBlockingQueue<Map<String, Places>>()
+        client = LiveClient(store, server.url("/"), OkHttpClient(), "0.1.0", { setup }, { 20_000 }, onPositions = got::put)
+        accept()
+        scope.launch { client.run() }
+        val socket = sockets.poll(5, TimeUnit.SECONDS)!!
+        socket.send("""{"type":"positions","alarms":"what"}""")
+        socket.send("""{"type":"positions","alarms":[{"id":"a","officer":{"lat":0.01,"lon":0,"accuracy":8,"age":4500}}]}""")
+        assertEquals(mapOf("a" to Places(Fix(0.01, 0.0, 8f, 15_500))), got.poll(5, TimeUnit.SECONDS))
     }
 
     @Test

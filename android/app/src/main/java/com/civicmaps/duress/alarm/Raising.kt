@@ -3,8 +3,12 @@ package com.civicmaps.duress.alarm
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import com.civicmaps.duress.R
+import com.civicmaps.duress.location.Coming
+import com.civicmaps.duress.location.OLD_MS
+import com.civicmaps.duress.location.distance
 
 /**
  * Both ways to raise an alarm, and what the officer then sees and feels: no sound, no red and nothing
@@ -19,6 +23,9 @@ class Raising(private val context: Context, private val desk: AlarmDesk, private
     internal val keys = VolumeKeys(context, ignore = { siren() || shouldSound(desk.state.value) }) { desk.raise(Trigger.Volume) }
     private var before: Own? = null
     private var announced = emptySet<String>()
+
+    /** The number of the one responder now being announced, until their distance is added. */
+    private var placing: String? = null
 
     /** May be called again at any time, such as after a setting or the screen changed. */
     fun start() {
@@ -89,7 +96,8 @@ class Raising(private val context: Context, private val desk: AlarmDesk, private
             was == null -> {} // Already running when the app started, so nothing here is news.
             fresh.isNotEmpty() -> {
                 pulses.strong()
-                popup.show(R.drawable.ic_navigation, fresh.joinToString { "${it.lastName} ${it.number}" } + if (fresh.size == 1) " is responding" else " are responding", "Tap to see who is coming.", 7_000)
+                popup.show(R.drawable.ic_navigation, fresh.joinToString { "${it.lastName} ${it.number}" } + if (fresh.size == 1) " is responding" else " are responding", TAP, 7_000)
+                placing = fresh.singleOrNull()?.number
             }
             was is Own.Sending -> {
                 pulses.sent()
@@ -102,7 +110,16 @@ class Raising(private val context: Context, private val desk: AlarmDesk, private
         }
     }
 
+    /** How far away each responder is, by number. It comes a little after the news that they are responding. */
+    fun distances(coming: Map<String, Coming>) {
+        val at = coming[placing ?: return] ?: return
+        if (SystemClock.elapsedRealtime() - at.at > OLD_MS) return
+        if (placing in announced) popup.say("${distance(at.metres)} away. $TAP")
+        placing = null
+    }
+
     private fun quiet() {
+        placing = null
         handler.removeCallbacksAndMessages(null)
         pulses.stop()
         popup.hide()
@@ -110,5 +127,6 @@ class Raising(private val context: Context, private val desk: AlarmDesk, private
 
     private companion object {
         const val WARN_AFTER_MS = 1_500L
+        const val TAP = "Tap to see who is coming."
     }
 }

@@ -22,6 +22,11 @@ import com.civicmaps.duress.alarm.Trigger
 import com.civicmaps.duress.alarm.alarm
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.Session
+import android.Manifest.permission.ACCESS_FINE_LOCATION
+import android.os.SystemClock
+import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.Places
+import com.civicmaps.duress.location.installMap
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -166,6 +171,23 @@ class MainActivityTest {
         scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, Intent(app, MainActivity::class.java)) }
         compose.waitForIdle()
         compose.onAllNodesWithText("JONES 3307").onFirst().assertIsDisplayed()
+    }
+
+    @Test
+    fun `a responder can turn location on, and get directions when there is a map app`() {
+        app.store.save(session)
+        app.desk.received(AlarmNews(1, listOf(alarm("b", "JONES", responding = true))))
+        app.placed(mapOf("b" to Places(Fix(0.01, 0.0717, 8f, SystemClock.elapsedRealtime()))))
+        open()
+        compose.onNodeWithText("Within 8 m", substring = true).assertExists()
+        compose.onNodeWithText("Open in Google Maps").assertDoesNotExist()
+        compose.onNodeWithText("Fix now").performClick()
+        assertTrue(ACCESS_FINE_LOCATION in shadowOf(app).nextStartedActivity.getStringArrayExtra("android.content.pm.extra.REQUEST_PERMISSIONS_NAMES")!!)
+        scenario!!.close()
+        app.installMap("com.google.android.apps.maps", "google.navigation")
+        open()
+        compose.onNodeWithText("Open in Google Maps").performClick()
+        assertEquals("google.navigation:q=0.010000,0.071700&mode=d", shadowOf(app).nextStartedActivity.dataString)
     }
 
     @Test

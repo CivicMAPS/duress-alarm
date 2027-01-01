@@ -4,6 +4,9 @@ package com.civicmaps.duress.live
 
 import com.civicmaps.duress.alarm.AlarmJson
 import com.civicmaps.duress.alarm.AlarmNews
+import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.Places
+import com.civicmaps.duress.location.PositionNews
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.SESSION_OVER
 import com.civicmaps.duress.session.Session
@@ -58,6 +61,8 @@ class LiveClient(
     private val answerMs: Long = 45_000,
     /** Called with null for each new connection, then with each list of alarms, in order. */
     private val onAlarms: (AlarmNews?) -> Unit = {},
+    /** Everything known about positions now, by alarm. */
+    private val onPositions: (Map<String, Places>) -> Unit = {},
 ) {
     private enum class Nudge { Check, Reconnect }
     private sealed interface Event {
@@ -75,6 +80,9 @@ class LiveClient(
     val state: StateFlow<Connection> get() = connection
     val minAppVersion: StateFlow<String?> get() = lowest
 
+    /** The open connection, if there is one. */
+    @Volatile private var open: WebSocket? = null
+
     /** The first report on this connection that the server has not answered. */
     private var unansweredSince: Long? = null
 
@@ -89,6 +97,20 @@ class LiveClient(
     /** The old connection belongs to a network this phone has left. */
     fun networkChanged() {
         nudges.trySend(Nudge.Reconnect)
+    }
+
+    /** False when it cannot go out now. A connection that is stuck gets no more, or old positions would arrive late as new ones. */
+    fun send(fix: Fix): Boolean {
+        val socket = open?.takeIf { it.queueSize() == 0L } ?: return false
+        return socket.send(
+            buildJsonObject {
+                put("type", "position")
+                put("lat", fix.lat)
+                put("lon", fix.lon)
+                put("accuracy", fix.accuracy)
+                put("age", (clock() - fix.at).coerceAtLeast(0))
+            }.toString(),
+        )
     }
 
     /** Reports, then waits up to [ms] for the server to answer. */
@@ -125,7 +147,6 @@ class LiveClient(
         val request = Request.Builder().url(url).header("Authorization", "Bearer ${session.token}").build()
         val socket = http.newWebSocket(request, Listener(events))
         try {
-            var open = false
             var reportedAt = clock()
             fun report() {
                 socket.send(readiness())
@@ -134,7 +155,7 @@ class LiveClient(
             }
             while (true) {
                 // Opening has OkHttp's own time limit.
-                val due = unansweredSince?.plus(answerMs) ?: if (open) reportedAt + reportMs else Long.MAX_VALUE
+                val due = unansweredSince?.plus(answerMs) ?: if (open != null) reportedAt + reportMs else Long.MAX_VALUE
                 val event = select<Any?> {
                     events.onReceive { it }
                     nudges.onReceive { it }
@@ -146,9 +167,9 @@ class LiveClient(
                         hurry = true
                         return null
                     }
-                    Nudge.Check -> if (open) report() else hurry = true
+                    Nudge.Check -> if (open != null) report() else hurry = true
                     Event.Opened -> {
-                        open = true
+                        open = socket
                         hurry = false
                         onAlarms(null)
                         report()
@@ -162,11 +183,13 @@ class LiveClient(
                             connection.value = Connection.Live(clock())
                         }
                         "alarms" -> runCatching { AlarmJson.decodeFromJsonElement<AlarmNews>(event.body) }.onSuccess(onAlarms)
+                        "positions" -> runCatching { AlarmJson.decodeFromJsonElement<PositionNews>(event.body).places(clock()) }.onSuccess(onPositions)
                         "signed_off" -> return ending(event.body)
                     }
                 }
             }
         } finally {
+            open = null
             socket.cancel()
         }
     }

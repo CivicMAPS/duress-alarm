@@ -25,6 +25,9 @@ import com.civicmaps.duress.alarm.Own
 import com.civicmaps.duress.alarm.Raising
 import com.civicmaps.duress.alarm.shouldSound
 import com.civicmaps.duress.duress
+import com.civicmaps.duress.location.LocationSharing
+import com.civicmaps.duress.location.during
+import com.civicmaps.duress.location.sharing
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.setup.SetupChecks
 import com.civicmaps.duress.ui.HomeState
@@ -34,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Keeps the connection open while an officer is signed on, and looks for problems every 15 minutes. */
@@ -45,6 +49,7 @@ class LiveService : Service() {
     private lateinit var alarming: PowerManager.WakeLock
     private lateinit var raising: Raising
     private lateinit var alerter: Alerter
+    private lateinit var location: LocationSharing
     internal val awakeForAlarm get() = alarming.isHeld
     internal val volumeKeys get() = raising.keys
     private var listening = false
@@ -79,8 +84,9 @@ class LiveService : Service() {
         awake = lock("duress:check")
         retrying = lock("duress:retry")
         raising = Raising(this, app.desk, siren = { alerter.sounding }) { MainActivity.open(this) }
+        location = LocationSharing(this, scope, app.mine, ::foreground) { app.live.send(it) }
         try {
-            startForeground(Notices.RUNNING, Notices.running(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            foreground(location = false)
         } catch (e: IllegalStateException) {
             // Android may restart the service by itself and then not allow it. The next check starts it.
             report(e)
@@ -99,12 +105,28 @@ class LiveService : Service() {
         )
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networks)
         scope.launch(Dispatchers.Default) { app.live.run() }
-        scope.launch { app.live.state.collect { if (it is Connection.Live) release(retrying) else stayAwake() } }
+        scope.launch {
+            app.live.state.collect {
+                if (it is Connection.Live) {
+                    release(retrying)
+                    location.sendNow()
+                } else {
+                    stayAwake()
+                }
+            }
+        }
         scope.launch { app.desk.state.collect(::alarms) }
+        scope.launch { app.places.collect { raising.distances(it[app.desk.state.value.ownId]?.coming.orEmpty()) } }
         // Android may restart this service long after the session ended. That is old news.
         val news = app.store.current.value != null
         scope.launch { app.store.current.collect { if (it == null) signedOff(news) } }
     }
+
+    /** Android wants to know while this service reads location. */
+    private fun foreground(location: Boolean) = startForeground(
+        Notices.RUNNING, Notices.running(this, app.desk.state.value.own.takeIf { app.store.current.value != null }),
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or if (location) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0,
+    )
 
     private fun lock(name: String) =
         getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, name).apply { setReferenceCounted(false) }
@@ -113,17 +135,21 @@ class LiveService : Service() {
         if (lock.isHeld) lock.release()
     }
 
-    /** An alarm that sounds here, or anything about one that is not yet sent, keeps the phone awake for as long as it takes. */
+    /** An alarm that sounds here, sharing this phone's position, or anything about one that is not yet sent, keeps the phone awake for as long as it takes. */
     @SuppressLint("WakelockTimeout")
     private fun alarms(state: DeskState) {
         val unsent = state.own is Own.Sending || state.own is Own.Cancelling || state.telling.isNotEmpty()
-        if (unsent || shouldSound(state)) alarming.acquire() else release(alarming)
+        if (unsent || shouldSound(state) || sharing(state)) alarming.acquire() else release(alarming)
+        app.places.update { it.during(state) }
         if (app.store.current.value == null) return
         // In this order: both use the vibrator, and the siren must have the last word.
         raising.show(state)
         alerter.show(state)
         if (state.own != shown) Notices.own(this, state.own)
         shown = state.own
+        // Last, so that nothing about location can hold up the rest.
+        location.set(sharing(state))
+        location.sendNow()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -176,6 +202,8 @@ class LiveService : Service() {
     private fun signedOff(news: Boolean) {
         alerter.stop()
         raising.stop()
+        location.stop()
+        app.places.value = emptyMap()
         Notices.lost(this, app.desk.sessionEnded())
         Recheck.cancel(this)
         memory(this).edit { clear() }
@@ -191,6 +219,7 @@ class LiveService : Service() {
             unregisterReceiver(silence)
             alerter.stop()
         }
+        location.stop()
         scope.cancel()
         raising.stop()
         release(alarming)

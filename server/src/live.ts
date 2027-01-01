@@ -5,10 +5,11 @@ import type { Config } from './config.ts';
 import type { ClientDb } from './clients.ts';
 import type { Database, Queryable } from './db.ts';
 import { minAppVersion, type OfficerSession } from './officers.ts';
+import { positionsFor, readPositions, savePosition, sweepPositions } from './positions.ts';
 import { saveReadiness } from './readiness.ts';
 
 const CHANNEL = 'duress';
-type Notice = { kind: 'ended'; sessionId: string } | { kind: 'settings' | 'alarms'; clientId: string };
+type Notice = { kind: 'ended'; sessionId: string } | { kind: 'settings' | 'alarms' | 'positions'; clientId: string };
 
 /** Tell every server copy about a change. Sent when the surrounding transaction commits. Ids only. */
 export async function notify(q: Queryable, notice: Notice): Promise<void> {
@@ -16,8 +17,12 @@ export async function notify(q: Queryable, notice: Notice): Promise<void> {
 }
 
 interface Phone { socket: WebSocket; session: OfficerSession; missed: number; savedAt: number }
-/** Phones of one client waiting for the list of alarms. */
+/** Phones of one client waiting for a list. */
 interface Waiting { db: ClientDb; everyone: boolean; phones: Set<Phone> }
+/** A list phones are sent: how to read it once, the message for each phone, and the least time between two. */
+interface List { read(db: ClientDb): Promise<(accountId: string) => object>; gapMs: number; waiting: Map<string, Waiting> }
+/** The newest position of each officer, still to be written. */
+interface Unsaved { db: ClientDb; newest: Map<string, { phone: Phone; sent: Record<string, unknown>; at: number }> }
 
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
@@ -26,9 +31,25 @@ export class Live {
   #db: Database;
   #config: Config;
   #phones = new Map<string, Set<Phone>>();
-  #waiting = new Map<string, Waiting>();
+  #alarms: List = {
+    gapMs: 0, waiting: new Map(),
+    async read(db) {
+      const { revision, alarms } = await readAlarms(db);
+      return (me) => ({ type: 'alarms', revision, alarms: alarms.map((a) => viewFor(a, me)) });
+    },
+  };
+  // Apart from alarms, so that nothing about positions can hold one up.
+  #positions: List = {
+    gapMs: 1_000, waiting: new Map(),
+    async read(db) {
+      const all = await readPositions(db);
+      return (me) => ({ type: 'positions', alarms: positionsFor(all, me) });
+    },
+  };
+  #unsaved = new Map<string, Unsaved>();
   #listener: pg.Client | undefined;
   #timer: NodeJS.Timeout | undefined;
+  #sweeper: NodeJS.Timeout | undefined;
   #stopped = false;
   #relistening = false;
 
@@ -40,11 +61,13 @@ export class Live {
   async start(): Promise<void> {
     await this.#listen();
     this.#timer = setInterval(() => this.#tick(), this.#config.pingMs);
+    this.#sweeper = setInterval(() => this.#quietly(this.#sweep()), 2 * this.#config.pingMs);
   }
 
   async stop(): Promise<void> {
     this.#stopped = true;
     clearInterval(this.#timer);
+    clearInterval(this.#sweeper);
     await this.#listener?.end().catch(() => undefined);
   }
 
@@ -71,7 +94,7 @@ export class Live {
     this.#send(phone, { type: 'hello', minAppVersion: await minAppVersion(session.db) });
     // The session may have ended between checking the token and joining the list above.
     await this.#recheck(session.sessionId);
-    this.#tellAlarms(session.db, phone);
+    this.#tell(session.db, phone);
   }
 
   #send(phone: Phone, message: object): void {
@@ -81,6 +104,7 @@ export class Live {
   async #receive(phone: Phone, data: string): Promise<void> {
     let m: any;
     try { m = JSON.parse(data); } catch { /* refused below */ }
+    if (m?.type === 'position') return this.#keepPosition(phone, m);
     const setup = m?.setup;
     const fine = m?.type === 'readiness' && typeof m.appVersion === 'string' && VERSION.test(m.appVersion)
       && setup && typeof setup === 'object' && Object.values(setup).every((v) => typeof v === 'boolean');
@@ -88,7 +112,7 @@ export class Live {
     const at = await saveReadiness(phone.session.db, phone.session.sessionId, setup, m.appVersion);
     if (at) {
       this.#send(phone, { type: 'heard', at: at.toISOString() });
-      this.#tellAlarms(phone.session.db, phone);
+      this.#tellList(this.#alarms, phone.session.db, phone);
     } else await this.#recheck(phone.session.sessionId);
   }
 
@@ -114,39 +138,79 @@ export class Live {
     }
   }
 
+  /** One write at a time for each client, so positions never use up the connections that alarms need. */
+  #keepPosition(phone: Phone, sent: Record<string, unknown>): void {
+    const { db, officer } = phone.session;
+    const busy = this.#unsaved.get(db.client.id);
+    const u = busy ?? { db, newest: new Map() };
+    u.newest.set(officer.id, { phone, sent, at: Date.now() });
+    if (busy) return;
+    this.#unsaved.set(db.client.id, u);
+    this.#quietly(this.#savePositions(u).finally(() => this.#unsaved.delete(db.client.id)));
+  }
+
+  async #savePositions(u: Unsaved): Promise<void> {
+    // One round at a time, each ending with a notice. Those that arrive meanwhile wait for the next round.
+    while (u.newest.size) {
+      let saved = false;
+      const round = u.newest;
+      u.newest = new Map();
+      for (const { phone, sent, at } of round.values()) {
+        const age = typeof sent.age === 'number' ? sent.age + Date.now() - at : sent.age;
+        if (await savePosition(phone.session, { ...sent, age })) saved = true;
+      }
+      if (saved) await notify(u.db.pool, { kind: 'positions', clientId: u.db.client.id });
+    }
+  }
+
+  async #sweep(): Promise<void> {
+    const { rows } = await this.#db.control.query<{ id: string }>('select id from clients');
+    for (const { id } of rows) {
+      if (this.#stopped) return;
+      // Trouble at one client must not keep positions at the next.
+      await this.#db.forClient(id).then(sweepPositions).catch((e: Error) => this.#config.log(`error live ${e.name}`));
+    }
+  }
+
+  /** Everything about alarms, to one phone or to all of a client's phones. */
+  #tell(db: ClientDb, only?: Phone): void {
+    this.#tellList(this.#alarms, db, only);
+    this.#tellList(this.#positions, db, only);
+  }
+
   /**
-   * Send the current alarms to one phone, or to all of a client's phones. Only one read runs at a
-   * time for each client, so lists go out in order, and phones that ask meanwhile share the next one.
+   * Only one read of a list runs at a time for each client, so lists go out in order, and phones
+   * that ask meanwhile share the next one.
    */
-  #tellAlarms(db: ClientDb, only?: Phone): void {
+  #tellList(list: List, db: ClientDb, only?: Phone): void {
     const id = db.client.id;
-    const waiting = this.#waiting.get(id);
+    const waiting = list.waiting.get(id);
     const w = waiting ?? { db, everyone: false, phones: new Set<Phone>() };
     if (only) w.phones.add(only);
     else w.everyone = true;
     if (waiting) return;
-    this.#waiting.set(id, w);
-    void this.#sendAlarms(id, w);
+    list.waiting.set(id, w);
+    void this.#sendList(list, id, w);
   }
 
-  async #sendAlarms(clientId: string, w: Waiting): Promise<void> {
+  async #sendList(list: List, clientId: string, w: Waiting): Promise<void> {
     while (!this.#stopped && (w.everyone || w.phones.size)) {
       const { everyone, phones } = w;
       w.everyone = false;
       w.phones = new Set();
+      let wait = list.gapMs;
       try {
-        const { revision, alarms } = await readAlarms(w.db);
-        for (const p of everyone ? this.#phonesOf(clientId) : phones) {
-          this.#send(p, { type: 'alarms', revision, alarms: alarms.map((a) => viewFor(a, p.session.officer.id)) });
-        }
+        const messageFor = await list.read(w.db);
+        for (const p of everyone ? this.#phonesOf(clientId) : phones) this.#send(p, messageFor(p.session.officer.id));
       } catch (e) {
         this.#config.log(`error live ${(e as Error).name}`);
         w.everyone ||= everyone;
         for (const p of phones) if (p.socket.readyState === p.socket.OPEN) w.phones.add(p);
-        await new Promise((r) => { setTimeout(r, 500).unref(); });
+        wait = Math.max(wait, 500);
       }
+      if (wait) await new Promise((r) => { setTimeout(r, wait).unref(); });
     }
-    this.#waiting.delete(clientId);
+    list.waiting.delete(clientId);
   }
 
   #phonesOf(clientId: string): Phone[] {
@@ -175,9 +239,10 @@ export class Live {
     c.on('end', lost);
     c.on('notification', (n) => {
       const notice = JSON.parse(n.payload ?? '{}') as Notice;
-      if (notice.kind === 'alarms') {
+      if (notice.kind === 'alarms' || notice.kind === 'positions') {
         const db = this.#phonesOf(notice.clientId)[0]?.session.db;
-        if (db) this.#tellAlarms(db);
+        if (db && notice.kind === 'alarms') this.#tell(db);
+        else if (db) this.#tellList(this.#positions, db);
       } else this.#quietly(notice.kind === 'ended' ? this.#recheck(notice.sessionId) : this.#settings(notice.clientId));
     });
     try {
@@ -200,7 +265,7 @@ export class Live {
         if (this.#stopped) return;
         if (!this.#listener) await this.#listen();
         // Notices sent while the connection was down are gone, so look at everything again. Alarms first.
-        for (const db of new Map([...this.#phones.values()].flatMap((s) => [...s]).map((p) => [p.session.db.client.id, p.session.db])).values()) this.#tellAlarms(db);
+        for (const db of new Map([...this.#phones.values()].flatMap((s) => [...s]).map((p) => [p.session.db.client.id, p.session.db])).values()) this.#tell(db);
         for (const id of [...this.#phones.keys()]) await this.#recheck(id);
         await this.#settings();
         if (!this.#listener) next = 100; // Lost again meanwhile.
