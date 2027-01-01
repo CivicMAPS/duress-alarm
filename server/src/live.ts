@@ -150,11 +150,12 @@ export class Live {
   }
 
   async #savePositions(u: Unsaved): Promise<void> {
-    // Again, if more came while the last notice was being sent.
+    // One round at a time, each ending with a notice. Those that arrive meanwhile wait for the next round.
     while (u.newest.size) {
       let saved = false;
-      for (const [id, { phone, sent, at }] of u.newest) {
-        u.newest.delete(id);
+      const round = u.newest;
+      u.newest = new Map();
+      for (const { phone, sent, at } of round.values()) {
         const age = typeof sent.age === 'number' ? sent.age + Date.now() - at : sent.age;
         if (await savePosition(phone.session, { ...sent, age })) saved = true;
       }

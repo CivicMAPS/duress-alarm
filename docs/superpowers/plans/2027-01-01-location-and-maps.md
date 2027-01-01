@@ -4,7 +4,7 @@
 
 **Goal:** During an alarm, colleagues see where the officer is and how to reach them, the officer sees who is coming and when, and every position is gone when the alarm ends.
 
-**Architecture:** Phones send their position over the live connection only while they have a part in an active alarm. The server keeps one row per person, overwritten each time, and deletes it in the same transaction that ends the alarm. Positions travel in a message of their own, so nothing about them can delay, block or lose an alarm. The map and routes sit behind two small interfaces, so their supplier can change without touching the rest.
+**Architecture:** Phones send their position over the live connection only while they have a part in an active alarm. The server keeps one row per person, overwritten each time, and deletes it as soon as the alarm has ended. Positions travel in a message of their own, so nothing about them can delay, block or lose an alarm. The map and routes sit behind two small interfaces, so their supplier can change without touching the rest.
 
 **Tech Stack:** As in `2027-01-01-alarms.md`. Positions use Android's own `LocationManager`. Part B adds `com.google.maps.android:maps-compose:10.1.0` and Google's Routes API, called with Node's own `fetch`.
 
@@ -107,7 +107,7 @@ sweepPositions(c: ClientDb): Promise<number>
 
 **Table:** `create unlogged table positions (account_id uuid primary key references accounts (id), lat, lon, accuracy double precision not null, taken_at timestamptz not null)`. `taken_at` is the server's clock minus `age`.
 
-`savePosition` runs in a transaction that locks the officer's active alarms `for share` before writing. Ending an alarm deletes the positions of everyone who has no part in another active alarm, in the same transaction, so a write can never follow the deletion.
+Ending an alarm is committed first. Then the positions of everyone who has no part in another active alarm are deleted, for at most half a second, and a sweep removes whatever that missed. `savePosition` takes no lock on the alarm. It looks again after writing and deletes the position if the alarm has ended. (Changed after the Codex review of PR #10: with the deletion in the same transaction, trouble with positions could stop an alarm from being cancelled.)
 
 - [ ] **Step 1: Write the failing tests:**
   - without an active alarm nothing is stored, for an officer, a colleague who has not acknowledged, and an ended alarm;

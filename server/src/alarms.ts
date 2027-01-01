@@ -7,7 +7,7 @@ import type { ClientDb } from './clients.ts';
 import { tx, type Queryable } from './db.ts';
 import { notify } from './live.ts';
 import type { OfficerSession } from './officers.ts';
-import { forgetPositions } from './positions.ts';
+import { forgetAfterEnd } from './positions.ts';
 import { QUIET_MS } from './readiness.ts';
 import { Refusal } from './refusal.ts';
 
@@ -131,9 +131,9 @@ export async function cancelAlarm(s: OfficerSession, sentId: unknown, outcome: O
          values ($1, $2, 'button', now(), now(), $3, $1)`, [me, phoneId, outcome]);
     }
     if (active) await c.query('update alarms set ended_at = clock_timestamp(), outcome = $2, ended_by = $3 where id = $1', [active.id, outcome, me]);
-    await forgetPositions(c);
     return { changed: true, row: (active ? await one(c, 'a.id = $1', [active.id]) : await byPhoneId(c, me, phoneId))! };
   });
+  await forgetAfterEnd(s.db);
   return { revision, alarm: viewFor(row, me) };
 }
 
@@ -145,10 +145,10 @@ export async function closeAlarm(s: AdminSession, alarmId: string, sentNote: str
     if (!row) throw new Refusal(404, 'not_found');
     if (row.endedAt) throw new Refusal(409, 'already_ended');
     await c.query("update alarms set ended_at = clock_timestamp(), outcome = 'closed_by_administrator', ended_by = $2, note = $3 where id = $1", [alarmId, s.admin.id, note]);
-    await forgetPositions(c);
     await record(c, { actor: s.admin.name, action: 'alarm_closed', subject: alarmId });
     return { changed: true };
   });
+  await forgetAfterEnd(s.db);
 }
 
 /** Every active alarm and those that ended in the last hour, newest first. */

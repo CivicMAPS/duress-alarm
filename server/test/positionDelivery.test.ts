@@ -141,6 +141,52 @@ test('a position waiting for the database leaves room for alarms', async () => {
   }
 });
 
+test('a stuck or missing position table never stops an alarm from ending', async () => {
+  const smith = await phone(one), jones = await phone(two);
+  for (const trouble of ['lock table positions in access exclusive mode', 'alter table positions rename to hidden']) {
+    const id = await raise(smith);
+    await jones.call(`alarms/${id}/acknowledge`);
+    smith.at(0.01);
+    await shows(jones, { officer: expect.objectContaining({ lat: 0.01 }) });
+    const c = await alpha.pool.connect();
+    const missing = trouble.startsWith('alter');
+    try {
+      if (!missing) await c.query('begin');
+      await c.query(trouble);
+      // One of these is already waiting for the table when the alarm is cancelled.
+      for (const p of [smith, jones]) p.at(0.02);
+      await pause(100);
+      const t = Date.now();
+      expect((await cancel(smith)).alarm.outcome).toBe('false_alarm');
+      const next = await raise(smith);
+      expect((await jones.call(`alarms/${next}/acknowledge`)).alarm.responding).toBe(true);
+      await cancel(smith);
+      expect(Date.now() - t).toBeLessThan(2_000);
+    } finally {
+      await c.query(missing ? 'alter table hidden rename to positions' : 'rollback');
+      c.release();
+    }
+    await vi.waitFor(async () => expect((await alpha.pool.query('select 1 from positions')).rowCount).toBe(0), { timeout: 2_000 });
+  }
+}, 15_000);
+
+test('colleagues still see positions when more arrive than the database can keep up with', async () => {
+  const smith = await phone(one), jones = await phone(two);
+  await raise(smith);
+  await vi.waitFor(() => expect(jones.positions.at(-1)).toHaveLength(1), { timeout: 3_000 });
+  await alpha.pool.query("create function slow() returns trigger language plpgsql as 'begin perform pg_sleep(0.05); return new; end'");
+  await alpha.pool.query('create trigger slow before insert on positions for each row execute function slow()');
+  try {
+    for (let i = 0; i < 250; i++) {
+      smith.at(0.01);
+      await pause(10);
+    }
+    expect(jones.positions.at(-1)).toEqual([expect.objectContaining({ officer: expect.objectContaining({ lat: 0.01 }) })]);
+  } finally {
+    await alpha.pool.query('drop function slow cascade');
+  }
+}, 15_000);
+
 test('a position that makes no sense is ignored, and the phone stays connected', async () => {
   const smith = await phone();
   await raise(smith);
