@@ -24,7 +24,7 @@ Those of the alarms plan still apply, except its "No location" line. In addition
 - No position is read, sent or stored without an active alarm.
 - Raising, acknowledging and cancelling never wait for a position, a map or a route, and work with all three unavailable.
 - The server keeps only the latest position per person, in an unlogged table. No trail, in any table, log or file.
-- Only the officer who raised an alarm sees responders' positions. Every signed-on officer sees the raising officer's. Administrators see none.
+- Only the officer who raised an alarm sees responders' positions. Every signed-on officer sees the raising officer's. Administrators see none. From Part C, accounts with the Control room role see both, for active alarms of their own client only.
 - Coordinates never appear in logs, errors, database notices, push messages, files on the phone, or test data of real places. Tests use points in the open ocean near 0, 0.
 - Age is counted from how old a fix was when sent, never by comparing two phones' clocks.
 - A position older than 30 seconds turns amber and keeps its last pin.
@@ -213,6 +213,27 @@ Request: `POST https://routes.googleapis.com/directions/v2:computeRoutes`, `trav
 
 ---
 
+## Part C: the control room's map
+
+Added by the owner on 1/1/2027, after Part B and in its own PR, with the owner's limit: do not drift from the phone app, and add no workforce features. It is the map of an active alarm on the page that exists already, for one new role. Nothing in the phone app waits for it or depends on it.
+
+### Task 8: Control room role and map
+
+Starts only when the owner has approved the drawn screen, and has made a third Google key for the web page, limited to its address.
+
+**What is built**
+
+- A third role, `control_room`. It signs in like an administrator, second factor included, and opens the Alarms page only: no accounts, phones, settings or records. An administrator creates it on the page that creates the other accounts.
+- On each active alarm, a map with the officer, the responders, names and the age of each position, and the distances and arrival times Part B has already worked out. No route is asked for because of this page.
+- The Close button that is there today.
+
+**What is not built:** officers' positions without an alarm, patrol or shift views, tracking, history or replay, messages, assigning or dispatching officers, reports, and a "respond" button. Administrators still get no map. Anything further needs the owner's request.
+
+- [ ] **Step 1: Draw the screen** in `docs/design`, and wait for the owner's approval.
+- [ ] **Step 2: Write the failing tests:** the control room account gets positions for active alarms of its own client, and none once the alarm has ended; an administrator and another client's control room get none; the role is refused every other administrator request; over 30 seconds a position is amber; without a map key or with Google away the list, distances and Close still work; the page keeps no position after the end; no coordinate reaches a log.
+- [ ] **Step 3: Run.** Expected: FAIL. **Step 4: Implement. Step 5: Run every server, page and AWS check.** Expected: PASS.
+- [ ] **Step 6: Commit** "Control room map". Then the review, checks and PR steps of Task 7.
+
 ### Task 7: Proof
 
 **Files:** Modify `server/test/endToEnd.ts`, `EndToEndTest.kt`, version 0.3.0, READMEs, HANDOFF, the design; create `docs/testing/location.md`.
@@ -233,4 +254,4 @@ Run it after Part A, and again after Part B.
 
 ## Not in this plan
 
-Spoken or turn-by-turn directions inside the app, maps without signal, and any map for administrators: the design leaves them out. Push alerts, app updates and the PlateWatch link have plans of their own.
+Spoken or turn-by-turn directions inside the app, and maps without signal: the design leaves them out. Push alerts, app updates and the PlateWatch link have plans of their own.

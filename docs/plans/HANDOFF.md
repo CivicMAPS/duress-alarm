@@ -64,6 +64,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Clients are kept apart from the first version, one schema per client as in PlateWatch (author's call, told to the owner 31/12/2026).
 - No separate help button on the locked red page: two alarms at the same time are very unlikely (owner, 1/1/2027).
 - Google Maps may be used for this app: the owner's legal team confirmed it with Google (owner, 1/1/2027). The owner keeps the written answer.
+- The web page gets a live map of active alarms, only for a new Control room role, after the phone map (owner, 1/1/2027). The owner's limit: stay on the primary build, add no workforce features. Part C of the location plan lists what is in and out.
 - Location is allowed in the personal profile on phones the organisation owns (owner, 1/1/2027). Not on officers' own phones.
 
 ## Waiting on the owner
@@ -73,7 +74,6 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - The test key and registering the test copy with Google: `android/README.md`. The owner has a verified developer account (1/1/2027).
 - One S26 Ultra for the trial, and later a second.
-- Whether the administrator page gets a live map (asked by the owner on 1/1/2027). The design gives it none: only signed-on officers see the officer in trouble, and only that officer sees responders. Showing either to anyone else changes that rule, so the owner decides who sees what before it is planned.
 
 ## Traps
 

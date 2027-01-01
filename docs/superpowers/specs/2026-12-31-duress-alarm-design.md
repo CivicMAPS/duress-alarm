@@ -42,6 +42,9 @@ be tracked at any other time.
 - **Administrator (my call):** uses a small web page to create and disable
   accounts, see which phones are ready, and close an abandoned alarm.
   There is no self-registration.
+- **Control room (owner, 01/01/2027):** sees the live map of active alarms on that
+  web page, and can close an alarm. Nothing else, and never a position without
+  an active alarm. Built after the phone's own map.
 
 ## On its own, or with PlateWatch
 
@@ -222,7 +225,8 @@ Several alarms can be active at once, listed newest first (my call).
 - During an alarm the server keeps only the **latest** position per person, each
   overwriting the last. No trail ever exists.
 - Only the activating officer sees responders' positions. All signed-on
-  officers see the activating officer's.
+  officers see the activating officer's. The control room role sees both
+  (owner, 01/01/2027); administrators see neither.
 - When an alarm ends the server deletes its positions, routes and ETAs, and
   phones clear theirs. A scheduled sweep catches anything missed.
 - Coordinates must never appear in logs, crash reports, push messages or
