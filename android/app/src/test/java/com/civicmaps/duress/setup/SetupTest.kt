@@ -138,4 +138,41 @@ class SetupTest {
             assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, action(SetupItem.Notifications))
         }
     }
+
+    private fun rules(vararg categories: Int) = NotificationManager.Policy(categories.sum(), 0, 0)
+    private val alarmsAllowed = rules(NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS)
+    private fun sirenCanSound() = SetupChecks.read(app)[SetupItem.DoNotDisturb]
+
+    @Test
+    fun `Do Not Disturb passes only while it lets alarms through, by its rules and right now`() {
+        notifications.notificationPolicy = alarmsAllowed
+        assertEquals("no access, so nobody can tell", false, sirenCanSound())
+        assertEquals(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS, action(SetupItem.DoNotDisturb))
+        shadowOf(notifications).setNotificationPolicyAccessGranted(true)
+        assertEquals(true, sirenCanSound())
+        notifications.notificationPolicy = rules()
+        assertEquals("would block the next time it turns on", false, sirenCanSound())
+        val ask = SetupChecks.ask(app, SetupItem.DoNotDisturb) as Ask.Page
+        assertEquals("android.settings.ZEN_MODE_SETTINGS", ask.intent.action)
+        assertEquals("Tap Alarms & other interruptions, then turn on Alarms.", ask.tap)
+        notifications.notificationPolicy = alarmsAllowed
+        notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        shadowOf(notifications).setConsolidatedNotificationPolicy(rules())
+        assertEquals("another app's or a schedule's rules block it now", false, sirenCanSound())
+        shadowOf(notifications).setConsolidatedNotificationPolicy(alarmsAllowed)
+        assertEquals(true, sirenCanSound())
+        notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE)
+        assertEquals("total silence", false, sirenCanSound())
+        notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+        assertEquals(true, sirenCanSound())
+    }
+
+    @Test
+    fun `a silenced alarm channel counts as off, and opens its own page`() {
+        shadowOf(app).grantPermissions(POST_NOTIFICATIONS)
+        Notices.channels(app)
+        notifications.getNotificationChannel(Notices.CODE_1).importance = NotificationManager.IMPORTANCE_DEFAULT
+        assertEquals(false, SetupChecks.read(app)[SetupItem.Notifications])
+        assertEquals(Notices.CODE_1, (SetupChecks.ask(app, SetupItem.Notifications) as Ask.Page).intent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+    }
 }

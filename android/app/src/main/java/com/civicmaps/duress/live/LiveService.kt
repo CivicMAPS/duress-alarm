@@ -1,9 +1,12 @@
 package com.civicmaps.duress.live
 
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.net.ConnectivityManager
@@ -16,9 +19,11 @@ import androidx.core.content.edit
 import com.civicmaps.duress.BuildConfig
 import com.civicmaps.duress.DuressApp
 import com.civicmaps.duress.MainActivity
+import com.civicmaps.duress.alarm.Alerter
 import com.civicmaps.duress.alarm.DeskState
 import com.civicmaps.duress.alarm.Own
 import com.civicmaps.duress.alarm.Raising
+import com.civicmaps.duress.alarm.shouldSound
 import com.civicmaps.duress.duress
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.setup.SetupChecks
@@ -39,6 +44,7 @@ class LiveService : Service() {
     private lateinit var retrying: PowerManager.WakeLock
     private lateinit var alarming: PowerManager.WakeLock
     private lateinit var raising: Raising
+    private lateinit var alerter: Alerter
     internal val awakeForAlarm get() = alarming.isHeld
     private var listening = false
     private var checking: Job? = null
@@ -51,6 +57,14 @@ class LiveService : Service() {
             this@LiveService.network = network
             if (moved || app.live.state.value !is Connection.Live) stayAwake()
             if (moved) app.live.networkChanged() else app.live.checkNow()
+        }
+    }
+
+    /** Do Not Disturb decides whether the siren can sound, so a change cannot wait for the next check. */
+    private val silence = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            app.live.checkNow()
+            check(context)
         }
     }
 
@@ -73,6 +87,15 @@ class LiveService : Service() {
             return stopSelf()
         }
         listening = true
+        // Only now: it puts back a volume left up by a crash, which Android 17 refuses without a foreground service.
+        alerter = Alerter(this, app.desk)
+        registerReceiver(
+            silence,
+            IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED).apply {
+                addAction(NotificationManager.ACTION_NOTIFICATION_POLICY_CHANGED)
+                addAction(NotificationManager.ACTION_CONSOLIDATED_NOTIFICATION_POLICY_CHANGED)
+            },
+        )
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networks)
         scope.launch(Dispatchers.Default) { app.live.run() }
         scope.launch { app.live.state.collect { if (it is Connection.Live) release(retrying) else stayAwake() } }
@@ -89,12 +112,13 @@ class LiveService : Service() {
         if (lock.isHeld) lock.release()
     }
 
-    /** An alarm or an answer that is not yet sent keeps the phone awake for as long as it takes. */
+    /** An alarm that sounds here, or anything about one that is not yet sent, keeps the phone awake for as long as it takes. */
     @SuppressLint("WakelockTimeout")
     private fun alarms(state: DeskState) {
         val unsent = state.own is Own.Sending || state.own is Own.Cancelling || state.telling.isNotEmpty()
-        if (unsent) alarming.acquire() else release(alarming)
+        if (unsent || shouldSound(state)) alarming.acquire() else release(alarming)
         if (app.store.current.value == null) return
+        alerter.show(state)
         raising.show(state)
         if (state.own != shown) Notices.own(this, state.own)
         shown = state.own
@@ -111,6 +135,7 @@ class LiveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!listening || app.store.current.value == null) return START_NOT_STICKY
         raising.start()
+        if (intent?.action == TEST_SIREN) alerter.test()
         Recheck.schedule(this, app.store.since)
         if (checking?.isActive != true) {
             awake.acquire(CONFIRM_MS + 10_000)
@@ -147,6 +172,7 @@ class LiveService : Service() {
     }
 
     private fun signedOff(news: Boolean) {
+        alerter.stop()
         raising.stop()
         if (app.desk.sessionEnded()) Notices.notSent(this)
         Recheck.cancel(this)
@@ -158,7 +184,11 @@ class LiveService : Service() {
     }
 
     override fun onDestroy() {
-        if (listening) getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
+        if (listening) {
+            getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
+            unregisterReceiver(silence)
+            alerter.stop()
+        }
         scope.cancel()
         raising.stop()
         release(alarming)
@@ -176,6 +206,12 @@ class LiveService : Service() {
         private const val REMINDED = "reminded"
         private const val UNREADABLE = "unreadable"
         private fun memory(context: Context) = context.getSharedPreferences("recheck", MODE_PRIVATE)
+
+        private const val TEST_SIREN = "com.civicmaps.duress.TEST_SIREN"
+
+        fun testSiren(context: Context) {
+            context.startForegroundService(Intent(context, LiveService::class.java).setAction(TEST_SIREN))
+        }
 
         /** Starts the service if someone is signed on, and has it check the phone. */
         fun check(context: Context) {

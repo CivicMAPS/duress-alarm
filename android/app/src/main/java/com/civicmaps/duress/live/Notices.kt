@@ -9,7 +9,13 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import com.civicmaps.duress.MainActivity
 import com.civicmaps.duress.R
+import com.civicmaps.duress.alarm.ACKNOWLEDGE
+import com.civicmaps.duress.alarm.AcknowledgeReceiver
+import com.civicmaps.duress.alarm.Alarm
+import com.civicmaps.duress.alarm.LockedAlarmActivity
 import com.civicmaps.duress.alarm.Own
+import com.civicmaps.duress.alarm.clock
+import com.civicmaps.duress.alarm.needsHelp
 import com.civicmaps.duress.session.Ended
 import com.civicmaps.duress.ui.Problem
 import com.civicmaps.duress.ui.endedText
@@ -21,14 +27,22 @@ object Notices {
     private const val ENDED = 4
     const val UNSURE = 5
     const val NOT_SENT = 6
+    const val ALARM = 7
     private const val QUIET = "running"
     const val ATTENTION = "attention"
+    const val CODE_1 = "code1"
 
     fun channels(context: Context) = manager(context).createNotificationChannels(
         listOf(
             NotificationChannel(QUIET, "Signed on", NotificationManager.IMPORTANCE_LOW),
             // The normal notification tone, never the siren.
             NotificationChannel(ATTENTION, "Needs your attention", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) },
+            // Silent, because the siren makes the sound and the vibration.
+            NotificationChannel(CODE_1, "Colleagues' alarms", NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null)
+                enableVibration(false)
+                setBypassDnd(true)
+            },
         ),
     )
 
@@ -69,6 +83,21 @@ object Notices {
     fun unreadable(context: Context) {
         channels(context)
         show(context, UNSURE, build(context, ATTENTION, "Open Duress to check you are signed on", "This phone could not read who is signed on, so alarms may be off."))
+    }
+
+    /** Opens the full screen on a locked phone. It can also acknowledge, for when the banner cannot be shown. */
+    fun alarm(context: Context, alarm: Alarm, more: Int) {
+        val full = PendingIntent.getActivity(
+            context, 4, Intent(context, LockedAlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val answer = PendingIntent.getBroadcast(
+            context, 5, Intent(context, AcknowledgeReceiver::class.java).putExtra(AcknowledgeReceiver.ID, alarm.id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        show(
+            context, ALARM,
+            build(context, CODE_1, needsHelp(alarm, more), "Raised ${clock(alarm.raisedAt)}.").setCategory(Notification.CATEGORY_ALARM).setOngoing(true).setAutoCancel(false)
+                .setVisibility(Notification.VISIBILITY_PUBLIC).setFullScreenIntent(full, true).addAction(action(context, ACKNOWLEDGE, answer)),
+        )
     }
 
     fun cancel(context: Context, id: Int) = manager(context).cancel(id)

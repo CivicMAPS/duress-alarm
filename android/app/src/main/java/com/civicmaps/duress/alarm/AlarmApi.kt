@@ -1,6 +1,9 @@
 package com.civicmaps.duress.alarm
 
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -47,6 +50,11 @@ data class Answer(val revision: Long, val alarm: Alarm, val otherPhones: Int? = 
 /** Every active alarm and those that ended lately, newest first. */
 @Serializable
 data class AlarmNews(val revision: Long, val alarms: List<Alarm>)
+
+/** The server's time on this phone's clock face. */
+fun clock(at: String, seconds: Boolean = false): String = runCatching {
+    Instant.parse(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(if (seconds) "HH:mm:ss" else "HH:mm"))
+}.getOrDefault("")
 
 /** Something a later server adds must not stop an alarm from being read. */
 val AlarmJson = Json {

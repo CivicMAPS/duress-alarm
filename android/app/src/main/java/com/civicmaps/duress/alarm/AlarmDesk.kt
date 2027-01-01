@@ -28,10 +28,6 @@ sealed interface Own {
 /** [telling] holds the alarms this officer has acknowledged but the server has not confirmed. [ended] is the officer's own, until seen. */
 data class DeskState(val own: Own? = null, val others: List<Alarm> = emptyList(), val telling: Set<String> = emptySet(), val ended: Alarm? = null)
 
-/** Never on the phone of an officer in trouble: a siren could give them away. */
-fun shouldSound(state: DeskState): Boolean =
-    state.own == null && state.others.any { it.active && !it.responding && it.id !in state.telling }
-
 /** Every alarm this phone knows of. What the officer decides is sent until the server answers, also after a restart. */
 class AlarmDesk(private val file: File, private val api: AlarmApi, private val scope: CoroutineScope) {
     /** Not yet known to the server: an alarm, or with [outcome] the end of one. */

@@ -47,7 +47,7 @@ class HomeScreensTest {
     @Test
     fun `B2 not ready names the problem and offers the fix`() {
         home("B2", HomeState.NotReady(listOf(Problem.Off(SetupItem.DoNotDisturb))))
-        compose.onNodeWithText("Do Not Disturb access is off").assertIsDisplayed()
+        compose.onNodeWithText("Do Not Disturb can block alarms").assertIsDisplayed()
         compose.onNodeWithText("Fix now").performClick()
         assertEquals(listOf("fix 1"), did)
     }
@@ -93,12 +93,13 @@ class HomeScreensTest {
     }
 
     @Test
-    fun `E1 settings leave out what is not built`() {
+    fun `E1 settings`() {
         var moved = 0
-        compose.show("E1") { SettingsScreen(session, SetupItem.entries.associateWith { true }, "0.1.0", oldApp = false, onPassword = {}, onButton = { moved++ }, onSetup = {}, onBack = {}) }
+        var tested = 0
+        compose.show("E1") { SettingsScreen(session, SetupItem.entries.associateWith { true }, "0.1.0", oldApp = false, onPassword = {}, onSiren = { tested++ }, onButton = { moved++ }, onSetup = {}, onBack = {}) }
         compose.onNodeWithText("All 8 checks passed").assertIsDisplayed()
         compose.onNodeWithText("SOS button position").performClick()
-        assertEquals(1, moved)
-        assertEquals(0, compose.onAllNodesWithText("siren", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Test siren and vibration").performClick()
+        assertEquals(1 to 1, moved to tested)
     }
 }

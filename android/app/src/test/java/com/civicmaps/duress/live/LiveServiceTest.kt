@@ -10,6 +10,7 @@ import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
+import android.os.VibratorManager
 import com.civicmaps.duress.DuressApp
 import com.civicmaps.duress.alarm.AlarmNews
 import com.civicmaps.duress.alarm.Responder
@@ -231,5 +232,37 @@ class LiveServiceTest {
         app.desk.raise(Trigger.Button)
         app.signOff()
         assertNotNull(app.store.current.value)
+    }
+
+    @Test
+    fun `a colleague's alarm sounds, keeps the phone awake, and ends with the session`() {
+        val vibrator = shadowOf(app.getSystemService(VibratorManager::class.java).defaultVibrator)
+        val service = start()
+        app.desk.received(AlarmNews(1, listOf(alarm("b"))))
+        ShadowLooper.idleMainLooper()
+        assertTrue(vibrator.isVibrating && service.get().awakeForAlarm)
+        app.store.clear(EndReason.Replaced)
+        ShadowLooper.idleMainLooper()
+        assertFalse(vibrator.isVibrating || service.get().awakeForAlarm)
+    }
+
+    @Test
+    fun `settings can test the siren`() {
+        val vibrator = shadowOf(app.getSystemService(VibratorManager::class.java).defaultVibrator)
+        val service = start()
+        LiveService.testSiren(app)
+        service.get().onStartCommand(generateSequence { shadowOf(app).nextStartedService }.last(), 0, 2)
+        assertTrue(vibrator.isVibrating)
+    }
+
+    @Test
+    fun `a change to Do Not Disturb is reported at once`() {
+        start()
+        generateSequence { shadowOf(app).nextStartedService }.toList()
+        for (change in listOf(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED, NotificationManager.ACTION_NOTIFICATION_POLICY_CHANGED, NotificationManager.ACTION_CONSOLIDATED_NOTIFICATION_POLICY_CHANGED)) {
+            app.sendBroadcast(Intent(change))
+            ShadowLooper.idleMainLooper()
+            assertEquals(change, LiveService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
+        }
     }
 }

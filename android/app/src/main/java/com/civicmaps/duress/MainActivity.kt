@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
             Page.Password -> PasswordScreen(password) { password.reset(); page = Page.Settings }
             Page.Settings -> SettingsScreen(
                 s, setup.checks, BuildConfig.VERSION_NAME, isOlder(BuildConfig.VERSION_NAME, lowest),
-                onPassword = { page = Page.Password }, onButton = { ButtonPlace(this).reset(); LiveService.check(this) }, onSetup = ::openSetup, onBack = { page = Page.Home },
+                onPassword = { page = Page.Password }, onSiren = { LiveService.testSiren(this) }, onButton = { ButtonPlace(this).reset(); LiveService.check(this) }, onSetup = ::openSetup, onBack = { page = Page.Home },
             )
             Page.Home -> {
                 val connection by duress.live.state.collectAsState()
