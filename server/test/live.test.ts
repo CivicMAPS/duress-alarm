@@ -29,6 +29,7 @@ afterAll(() => Promise.all([one.close(), two.close()]));
 const signOn = async (login: string, app = one) =>
   (await app.inject({ method: 'POST', url: '/api/officer/sign-on', payload: { code: 'ALPHA', login, password: PASSWORD, appVersion: '1.0.0' } })).json().token as string;
 
+/** What a phone is told, apart from alarms (alarmDelivery.test.ts). */
 interface Phone { ws: WebSocket; got: any[]; closed: Promise<number>; send: (m: unknown) => void }
 async function connect(token: string, app = one): Promise<Phone> {
   await app.ready();
@@ -37,7 +38,7 @@ async function connect(token: string, app = one): Promise<Phone> {
   const closed = new Promise<number>((r) => { close = r; });
   const ws = await app.injectWS('/api/officer/live', { headers: { authorization: `Bearer ${token}` } } as never, {
     // Real phones answer pings; injectWS leaves that off.
-    onInit: (s) => { (s as any)._autoPong = true; s.on('message', (m) => got.push(JSON.parse(String(m)))); s.on('close', close); },
+    onInit: (s) => { (s as any)._autoPong = true; s.on('message', (d) => { const m = JSON.parse(String(d)); if (m.type !== 'alarms') got.push(m); }); s.on('close', close); },
   });
   return { ws, got, closed, send: (m) => ws.send(typeof m === 'string' ? m : JSON.stringify(m)) };
 }

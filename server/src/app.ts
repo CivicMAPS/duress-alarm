@@ -16,6 +16,7 @@ import { adminSessionRoutes } from './routes/adminSession.ts';
 import { adminPhoneRoutes } from './routes/adminPhones.ts';
 import { liveRoute } from './routes/live.ts';
 import { officerRoutes } from './routes/officer.ts';
+import { officerAlarmRoutes } from './routes/officerAlarms.ts';
 
 const PAGE = fileURLToPath(new URL('../dist-admin', import.meta.url));
 const HEADERS = {
@@ -84,6 +85,7 @@ export async function buildApp(db: Database, config: Config): Promise<FastifyIns
   });
   const limits = new Limits(db, config.secretKey);
   officerRoutes(app, db, limits);
+  officerAlarmRoutes(app, db);
   const live = new Live(db, config);
   await app.register(async (phones) => liveRoute(phones, db, live));
   app.addHook('onReady', () => live.start());
