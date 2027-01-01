@@ -3,6 +3,7 @@ package com.civicmaps.duress.alarm
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -112,10 +113,19 @@ class AlarmMapTest {
     }
 
     @Test
-    fun `this build has no key, so it has no map`() {
+    fun `the key comes from the build, and a build without one has no map`() {
         online(true)
-        assertEquals("", mapKey(context))
-        assertFalse(mapWorks(context))
+        // Set here, because the build running this test may have a real one.
+        val app = shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).applicationInfo!!
+        fun built(key: String?) { app.metaData = Bundle().apply { if (key != null) putString("com.google.android.geo.API_KEY", key) } }
+        for (none in listOf(null, "")) {
+            built(none)
+            assertEquals("", mapKey(context))
+            assertFalse(mapWorks(context) { ConnectionResult.SUCCESS })
+        }
+        built("a key")
+        assertEquals("a key", mapKey(context))
+        assertTrue(mapWorks(context) { ConnectionResult.SUCCESS })
     }
 
     @Test
