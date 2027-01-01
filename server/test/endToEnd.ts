@@ -1,5 +1,5 @@
 /**
- * A real server with one officer, for the Android app's end-to-end test (android/end-to-end.sh).
+ * A real server with two officers, for the Android app's end-to-end test (android/end-to-end.sh).
  * Prints its address, and one more for looking at it from the administrator's side. Runs until its
  * input closes, then removes its database.
  */
@@ -24,7 +24,8 @@ address.pathname = `/${name}`;
 const db = await openDatabase(address.href);
 const client = await db.forClient((await createClient(db, { code: 'EXAMPLE', name: 'Example Council', timeZone: 'Australia/Brisbane' })).id);
 await client.pool.query(
-  `insert into accounts (role, last_name, officer_number, email, password_hash, temporary_until) values ('officer', 'SMITH', '4821', 'smith@example.gov.au', $1, now() + interval '1 hour')`,
+  `insert into accounts (role, last_name, officer_number, email, password_hash, temporary_until) values
+     ('officer', 'SMITH', '4821', 'smith@example.gov.au', $1, now() + interval '1 hour'), ('officer', 'JONES', '3307', 'jones@example.gov.au', $1, now() + interval '1 hour')`,
   [await hashPassword('temporary password')]);
 
 let app = await buildApp(db, testConfig());
@@ -32,12 +33,12 @@ await app.listen({ port: 0, host: '127.0.0.1' });
 const port = (app.server.address() as AddressInfo).port;
 
 const look = createServer(async (req, reply) => {
-  if (req.url === '/restart') {
-    await app.close();
+  if (req.url === '/restart' || req.url === '/stop') await app.close();
+  if (req.url === '/restart' || req.url === '/start') {
     app = await buildApp(db, testConfig());
     await app.listen({ port, host: '127.0.0.1' });
   }
-  const phone = (await listPhones(client, '', 1)).rows[0]!;
+  const phone = (await listPhones(client, '4821', 1)).rows[0]!;
   reply.end([phone.status, ...phone.problems].join(' '));
 }).listen(0, '127.0.0.1', () => console.log(`http://localhost:${port}/ http://localhost:${(look.address() as AddressInfo).port}/`));
 

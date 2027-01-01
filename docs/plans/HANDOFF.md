@@ -6,7 +6,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 - Design approved by the owner on 31/12/2026: `docs/superpowers/specs/2026-12-31-duress-alarm-design.md`.
 - Screens: all 36 are drawn in `docs/design/index.html`, approved by the owner on 31/12/2026.
-- **Next: `docs/superpowers/plans/2027-01-01-alarms.md`, approved by the owner on 1/1/2027 and being built.** Order: tasks 1, 2, 4, 5, 6, 7, 3, 8, so that the phone part is ready first.
+- **Alarms: `docs/superpowers/plans/2027-01-01-alarms.md`, approved by the owner on 1/1/2027. Built on PR #9.** After the merge: the owner starts Deploy, then installs 0.2.0, then `docs/testing/alarms.md`. Next after that: location and maps.
 - Accounts and readiness (`docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`) is built, merged and running on the test server. See the table below.
 - Phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`. One short round is left.
 - PR #1 (trial, design, screens, plan) merged on 31/12/2026. PR #2 (accounts, administrator page, phone readiness) merged the same day. Work continues on the same branch name, `claude/fervent-faraday-xv0iqv`, in a new PR each time.
@@ -22,7 +22,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | 6 Receiving: siren, banner and locked screen | Done |
 | 7 Alarm pages and cancelling | Done. Cancelling asks for the fingerprint or screen lock |
 | 3 Administrator's Alarms and Records pages | Done: 127 server tests, 17 page tests |
-| 8 Proof, phone test guide, review, version 0.2.0 | Next |
+| 8 Proof | `android/end-to-end.sh` passes with two phones, including a server restart and a server that is away. The phone test is `docs/testing/alarms.md`. Version 0.2.0. Left: independent review, then Codex on PR #9 |
 
 ## Accounts and readiness progress
 
@@ -72,7 +72,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Traps
 
-- Since Android 15 an app cannot override Do Not Disturb. Until the alarms plan is built, READY checks only that the app has access, not that alarms are allowed.
+- Since Android 15 an app cannot override Do Not Disturb. READY therefore needs "Alarms" allowed, both in the officer's own rules and in whatever is on right now.
+- Install 0.2.0 only after the test server has been deployed from the same `main`. With the older server every alarm stays "Not sent yet".
 - A phone's timers stop while it sleeps, but it still answers the server's pings. The server counts an answered ping as hearing from the phone, or every phone would show "Not heard from" overnight.
 - A connection that has sent nothing keeps Node from closing, so `app.ts` closes those itself when stopping. It made one page test fail in CI.
 - `injectWS` test phones do not answer pings unless `_autoPong` is set.

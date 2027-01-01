@@ -1,6 +1,6 @@
 # Phone test: accounts and readiness
 
-For the S26 Ultra, with the test copy ("Duress TEST"). It needs the test server, so it waits for AWS access. **Alarms are not built yet. Keep using your radio.**
+For the S26 Ultra, with the test copy ("Duress TEST"). **Keep using your radio.** Alarms have a test of their own: `alarms.md`.
 
 Have the administrator page open on a computer. Use an invented officer, never a real one. Do not post screenshots that show a real name or place.
 
@@ -10,7 +10,7 @@ Have the administrator page open on a computer. Use an invented officer, never a
 | 2 | Install in Secure Folder and open it, then remove that copy | "Install it in your personal profile", and no sign on |
 | 3 | Sign on with the temporary password | It asks for a new password, then opens setup |
 | 4 | Do all eight steps | Each moves on by itself when you come back. Note any grey switch, or any screen that differs from the instructions |
-| 5 | Look at the home page and the administrator page | "Setup complete" and READY |
+| 5 | Look at the home page and the administrator page | "Ready" and READY |
 | 6 | Turn each of the eight settings off, one at a time. Open the app after each, then turn it back on | Phone: "Not ready", with the reason. Page: NOT READY, with the same reason |
 | 7 | Turn one setting off and do not open the app. Wait 15 minutes | One notification, once |
 | 8 | Aeroplane mode on for 6 minutes, then off | Phone: "No connection" after a minute. Page: NOT HEARD FROM. Both recover by themselves |

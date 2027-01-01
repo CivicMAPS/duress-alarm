@@ -1,5 +1,14 @@
 package com.civicmaps.duress
 
+import com.civicmaps.duress.alarm.Alarm
+import com.civicmaps.duress.alarm.AlarmDesk
+import com.civicmaps.duress.alarm.DeskState
+import com.civicmaps.duress.alarm.HttpAlarmApi
+import com.civicmaps.duress.alarm.Outcome
+import com.civicmaps.duress.alarm.Own
+import com.civicmaps.duress.alarm.Trigger
+import com.civicmaps.duress.alarm.shouldSound
+import com.civicmaps.duress.alarm.unanswered
 import com.civicmaps.duress.live.Backoff
 import com.civicmaps.duress.live.Connection
 import com.civicmaps.duress.live.LiveClient
@@ -11,7 +20,9 @@ import com.civicmaps.duress.session.SignOnResult
 import com.civicmaps.duress.setup.SetupItem
 import java.io.File
 import java.net.URI
+import java.util.concurrent.CopyOnWriteArraySet
 import javax.crypto.KeyGenerator
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
@@ -35,15 +46,26 @@ class EndToEndTest {
     private val server: String = System.getProperty("duress.server").orEmpty()
     private val http = OkHttpClient()
 
-    private inner class Phone(name: String) {
+    private inner class Phone(name: String, private val number: String = "4821", scope: CoroutineScope? = null) {
         var setup = SetupItem.entries.associateWith { true }
         private val key = KeyGenerator.getInstance("AES").generateKey()
         val store = SessionStore(File(folder.root, name)) { key }
         val api = Api(server.toHttpUrl(), http, "1.0.0")
-        val live = LiveClient(store, server.toHttpUrl(), http, "1.0.0", { setup }, System::currentTimeMillis, Backoff(listOf(100)))
+        val desk = scope?.let { AlarmDesk(File(folder.root, "$name.alarm"), HttpAlarmApi(server.toHttpUrl(), http) { store.current.value?.token }, it) }
+
+        /** Every alarm that would have made this phone sound. */
+        val sounded = CopyOnWriteArraySet<String>()
+        val live = LiveClient(
+            store, server.toHttpUrl(), http, "1.0.0", { setup }, System::currentTimeMillis, Backoff(listOf(100)),
+            onAlarms = { news ->
+                if (news == null) desk?.connected() else desk?.received(news)
+                desk?.state?.value?.let { if (shouldSound(it)) sounded += unanswered(it).map(Alarm::id) }
+            },
+        )
 
         suspend fun signOn(password: String, new: String? = null) =
-            api.signOn("example", "4821", password, new).also { if (it is SignOnResult.Ok) store.save(it.session) }
+            api.signOn("example", number, password, new).also { if (it is SignOnResult.Ok) store.save(it.session) }
+        suspend fun desk(check: (DeskState) -> Boolean) = desk!!.state.first(check)
         suspend fun connected() = live.state.first { it is Connection.Live }
     }
 
@@ -98,6 +120,70 @@ class EndToEndTest {
                     second.live.networkChanged()
                     second.store.current.first { it == null }
                     assertEquals(EndReason.SignedOff, second.store.ended.value?.reason)
+                    coroutineContext.cancelChildren()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `an alarm reaches the other phone, through a restart and a server that is away`() {
+        assumeTrue("Run end-to-end.sh", server.isNotEmpty())
+        runBlocking(Dispatchers.IO) {
+            withTimeout(40_000) {
+                coroutineScope {
+                    val (smith, jones) = listOf(Phone("smith", "4821", this), Phone("jones", "3307", this)).onEach {
+                        val first = it.signOn("temporary password", "four unrelated words")
+                        // The other test may have run first and left this officer a password of its own.
+                        if (first !is SignOnResult.Ok) assertTrue(it.signOn("another four words") is SignOnResult.Ok)
+                        launch { it.live.run() }
+                        it.connected()
+                    }
+
+                    smith.desk!!.raise(Trigger.Volume)
+                    val sent = smith.desk { it.own is Own.Active }.own as Own.Active
+                    assertEquals(1, sent.otherPhones)
+                    assertEquals("SMITH", unanswered(jones.desk(::shouldSound)).single().lastName)
+                    jones.desk!!.acknowledge(sent.alarm.id)
+                    jones.desk { s -> s.telling.isEmpty() && s.others.single().responding }
+                    smith.desk { s -> (s.own as? Own.Active)?.alarm?.responders?.singleOrNull()?.lastName == "JONES" }
+
+                    val restarted = System.currentTimeMillis()
+                    look("restart")
+                    for (phone in listOf(smith, jones)) phone.live.state.first { it is Connection.Live && it.heardAt >= restarted }
+                    assertEquals(sent.alarm.id, (smith.desk.state.value.own as Own.Active).alarm.id)
+                    assertTrue("still answered, so still quiet", jones.desk.state.value.others.single().responding)
+
+                    // Cancelled while the server is away.
+                    look("stop")
+                    smith.desk.cancel(Outcome.ThreatResolved)
+                    look("start")
+                    assertEquals(Outcome.ThreatResolved, smith.desk { it.own == null }.ended?.outcome)
+                    jones.desk { s -> s.others.single().outcome == Outcome.ThreatResolved }
+                    smith.desk.seen()
+
+                    // Raised while it is away.
+                    look("stop")
+                    smith.desk.raise(Trigger.Button)
+                    delay(500)
+                    assertTrue("never shown as sent", smith.desk.state.value.own is Own.Sending)
+                    look("start")
+                    val late = (smith.desk { it.own is Own.Active }.own as Own.Active).alarm
+                    jones.desk { s -> unanswered(s).any { it.id == late.id } }
+                    smith.desk.cancel(Outcome.FalseAlarm)
+                    jones.desk { !shouldSound(it) }
+                    smith.desk { it.own == null }
+                    smith.desk.seen()
+
+                    // Both raised and cancelled while it is away: recorded, and nobody is alerted.
+                    look("stop")
+                    smith.desk.raise(Trigger.Button)
+                    smith.desk.cancel(Outcome.ActivatedInError)
+                    look("start")
+                    val never = smith.desk { it.own == null }.ended!!
+                    assertEquals(Outcome.ActivatedInError, never.outcome)
+                    jones.desk { s -> s.others.any { it.id == never.id } }
+                    assertEquals(setOf(sent.alarm.id, late.id), jones.sounded.toSet())
                     coroutineContext.cancelChildren()
                 }
             }
