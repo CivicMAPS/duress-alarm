@@ -28,7 +28,7 @@ Tests use `DURESS_TEST_DATABASE_URL` (default `postgres://duress:duress@localhos
 
 `node src/cli.ts` lists them.
 
-**Set up a client.** Run `make-password` on your own computer, never in AWS: output from an AWS task is kept in its logs. Give the password to the administrator by phone, and pass only the hash to `create-client`. It works for 72 hours. Ask them to add a second administrator and a recovery contact straight away.
+**Set up a client.** In AWS CloudShell, run `deploy/aws/new-client.sh`. It asks for the details, makes the password in that window and gives AWS only its hash. Give the password to the administrator by phone. It works for 72 hours. Never run `make-password` as an AWS task: its output is kept in the logs. Ask them to add a second administrator and a recovery contact straight away.
 
 **An administrator cannot sign in.** Another administrator can reset them on the page. If there is no other, first confirm the request with the client's recovery contact, using details you already hold. Then use `make-password` and `reset-administrator`.
 
