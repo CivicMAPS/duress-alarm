@@ -45,7 +45,7 @@ enum class SetupItem(
         "Let colleagues find you", "An alarm can start while another app is open, so Android needs this set to all the time.",
         "Keep precise location on and tap While using the app. Then choose Allow all the time.",
         "Location is not on all the time", "Colleagues may not be able to find you",
-        note = "Location is read only while an alarm is active. It is deleted when the alarm ends.",
+        note = "Location is read only while an alarm is active. Colleagues see it then, and it is deleted when the alarm ends.",
     ),
     ExactAlarm(
         "exactAlarm", R.drawable.ic_clock, "Alarms and reminders", "Siren in the background",

@@ -1,6 +1,7 @@
 package com.civicmaps.duress.live
 
 import com.civicmaps.duress.alarm.AlarmNews
+import com.civicmaps.duress.location.Fix
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.Session
 import com.civicmaps.duress.session.SessionStore
@@ -111,6 +112,23 @@ class LiveClientTest {
         assertTrue(client.state.value is Connection.Reconnecting)
         sockets.next()
         sockets.next() // It gave up and tried again.
+    }
+
+    @Test
+    fun `a position goes over the open connection with its true age, and nowhere else`() {
+        client = LiveClient(store, server.url("/"), OkHttpClient(), "0.1.0", { setup }, { 20_000 })
+        val fix = Fix(0.01, 0.0717, 8f, 15_500)
+        assertEquals("before connecting", false, client.send(fix))
+        accept()
+        scope.launch { client.run() }
+        waitFor { it is Connection.Live }
+        got.next()
+        assertTrue(client.send(fix))
+        assertEquals("""{"type":"position","lat":0.01,"lon":0.0717,"accuracy":8.0,"age":4500}""", got.next())
+        store.clear(EndReason.SignedOff)
+        waitFor { it is Connection.Reconnecting }
+        val giveUp = System.nanoTime() + 4_000_000_000
+        while (client.send(fix)) check(System.nanoTime() < giveUp)
     }
 
     @Test

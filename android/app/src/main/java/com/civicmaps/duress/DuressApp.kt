@@ -7,6 +7,7 @@ import com.civicmaps.duress.alarm.AlarmDesk
 import com.civicmaps.duress.alarm.HttpAlarmApi
 import com.civicmaps.duress.live.LiveClient
 import com.civicmaps.duress.live.Notices
+import com.civicmaps.duress.location.Fix
 import com.civicmaps.duress.session.Api
 import com.civicmaps.duress.session.SessionStore
 import com.civicmaps.duress.session.SignOffJob
@@ -17,6 +18,7 @@ import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -33,6 +35,9 @@ open class DuressApp : Application() {
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val desk by lazy { AlarmDesk(File(noBackupFilesDir, "alarm"), HttpAlarmApi(server, http) { store.current.value?.token }, scope) }
+
+    /** Where this phone is, while it is sharing that. Never kept in a file. */
+    val mine = MutableStateFlow<Fix?>(null)
 
     override fun onCreate() {
         super.onCreate()

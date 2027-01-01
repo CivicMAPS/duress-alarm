@@ -14,6 +14,7 @@ import org.robolectric.shadows.ShadowSystemClock
 import android.os.SystemClock
 import android.net.ConnectivityManager
 import android.app.AlarmManager
+import android.content.pm.ServiceInfo
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
@@ -25,6 +26,9 @@ import com.civicmaps.duress.alarm.SosView
 import com.civicmaps.duress.alarm.Trigger
 import com.civicmaps.duress.alarm.alarm
 import com.civicmaps.duress.alarm.overlays
+import com.civicmaps.duress.location.allowLocation
+import com.civicmaps.duress.location.asking
+import com.civicmaps.duress.location.findPosition
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.Session
 import java.time.Duration
@@ -221,9 +225,10 @@ class LiveServiceTest {
         assertEquals("1 responding. Tap to see who is coming.", text(Notices.RUNNING))
         val public = notices.getNotification(Notices.RUNNING).publicVersion
         assertEquals("a locked phone must not show an alarm", "Signed on", public.extras.getString(Notification.EXTRA_TITLE))
-        assertFalse(service.get().awakeForAlarm)
+        assertTrue("awake to share its position", service.get().awakeForAlarm)
         app.desk.received(AlarmNews(2, emptyList()))
         ShadowLooper.idleMainLooper()
+        assertFalse(service.get().awakeForAlarm)
         assertEquals("Signed on", title(Notices.RUNNING))
     }
 
@@ -300,6 +305,63 @@ class LiveServiceTest {
             assertTrue("$outcome", vibrator.isVibrating)
             assertEquals("the siren's, without end", 0, vibrator.repeat)
         }
+    }
+
+    private val locating = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+    private fun type(service: ServiceController<LiveService>) = service.get().foregroundServiceType
+
+    @Test
+    fun `location is read only while this officer has a part in an active alarm`() {
+        app.allowLocation()
+        val service = start()
+        assertEquals(0, app.asking)
+        app.desk.received(AlarmNews(1, listOf(alarm("b"))))
+        ShadowLooper.idleMainLooper()
+        assertEquals("not for hearing an alarm", 0, app.asking)
+        app.desk.received(AlarmNews(2, listOf(alarm("b", responding = true))))
+        ShadowLooper.idleMainLooper()
+        assertEquals(2, app.asking)
+        assertTrue(type(service) and locating != 0)
+        app.findPosition(0.01)
+        assertNotNull(app.mine.value)
+        app.desk.received(AlarmNews(3, listOf(alarm("b", responding = true, ended = Outcome.ThreatResolved))))
+        ShadowLooper.idleMainLooper()
+        assertEquals(0, app.asking)
+        assertEquals(0, type(service) and locating)
+        assertNull(app.mine.value)
+    }
+
+    @Test
+    fun `an alarm is raised whatever Android says about location`() {
+        val service = start()
+        shadowOf(service.get()).setThrowInStartForeground(SecurityException("no location"))
+        app.desk.raise(Trigger.Button)
+        later(10_000)
+        assertNotNull(app.desk.state.value.own)
+        assertEquals("Your alarm is not sent yet", title(Notices.RUNNING))
+    }
+
+    @Test
+    fun `sharing keeps the notification about your alarm`() {
+        app.allowLocation()
+        start()
+        app.desk.raise(Trigger.Button)
+        later(4_000)
+        assertEquals("Your alarm is not sent yet", title(Notices.RUNNING))
+    }
+
+    @Test
+    fun `a restart during an alarm shares again, and signing off stops it`() {
+        app.allowLocation()
+        app.desk.received(AlarmNews(1, listOf(alarm("a", "SMITH", "p"))))
+        start().destroy()
+        assertEquals(0, app.asking)
+        start()
+        assertEquals(2, app.asking)
+        app.store.clear(EndReason.Replaced)
+        ShadowLooper.idleMainLooper()
+        assertEquals(0, app.asking)
+        assertNull(app.mine.value)
     }
 
     private fun press(service: LiveService, times: Int) = repeat(times) {
