@@ -17,6 +17,8 @@ import { listPhones } from '../src/readiness.ts';
 const ADMIN_URL = process.env.DURESS_TEST_DATABASE_URL ?? 'postgres://duress:duress@localhost:5432/postgres';
 const name = `duress_e2e_${randomBytes(6).toString('hex')}`;
 const owner = new pg.Client({ connectionString: ADMIN_URL });
+// It sits idle, and must not end the server when the database goes away.
+owner.on('error', () => undefined);
 await owner.connect();
 await owner.query(`create database ${name}`);
 const address = new URL(ADMIN_URL);
@@ -38,6 +40,7 @@ const look = createServer(async (req, reply) => {
     app = await buildApp(db, testConfig());
     await app.listen({ port, host: '127.0.0.1' });
   }
+  if (req.url === '/positions') return reply.end(String((await client.pool.query('select count(*)::int as n from positions')).rows[0].n));
   const phone = (await listPhones(client, '4821', 1)).rows[0]!;
   reply.end([phone.status, ...phone.problems].join(' '));
 }).listen(0, '127.0.0.1', () => console.log(`http://localhost:${port}/ http://localhost:${(look.address() as AddressInfo).port}/`));

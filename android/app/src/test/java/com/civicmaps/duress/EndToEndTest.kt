@@ -12,6 +12,8 @@ import com.civicmaps.duress.alarm.unanswered
 import com.civicmaps.duress.live.Backoff
 import com.civicmaps.duress.live.Connection
 import com.civicmaps.duress.live.LiveClient
+import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.Places
 import com.civicmaps.duress.session.Api
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.PasswordResult
@@ -27,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -61,7 +64,13 @@ class EndToEndTest {
                 if (news == null) desk?.connected() else desk?.received(news)
                 desk?.state?.value?.let { if (shouldSound(it)) sounded += unanswered(it).map(Alarm::id) }
             },
+            onPositions = { places.value = it },
         )
+        val places = MutableStateFlow(emptyMap<String, Places>())
+        suspend fun places(alarm: String, check: (Places) -> Boolean) = places.first { it[alarm]?.let(check) ?: false }.getValue(alarm)
+
+        /** In the open ocean. */
+        fun at(lat: Double) = assertTrue(live.send(Fix(lat, 0.0717, 8f, System.currentTimeMillis())))
 
         suspend fun signOn(password: String, new: String? = null) =
             api.signOn("example", number, password, new).also { if (it is SignOnResult.Ok) store.save(it.session) }
@@ -148,11 +157,24 @@ class EndToEndTest {
                     jones.desk { s -> s.telling.isEmpty() && s.others.single().responding }
                     smith.desk { s -> (s.own as? Own.Active)?.alarm?.responders?.singleOrNull()?.lastName == "JONES" }
 
+                    // Both move, and each sees the other do it.
+                    smith.at(0.01)
+                    assertEquals(0.0717, jones.places(sent.alarm.id) { it.officer?.lat == 0.01 }.officer!!.lon, 0.0)
+                    jones.at(0.02)
+                    assertEquals(1_110.0, smith.places(sent.alarm.id) { "3307" in it.coming }.coming.getValue("3307").metres.toDouble(), 10.0)
+                    smith.at(0.019)
+                    jones.places(sent.alarm.id) { it.officer?.lat == 0.019 }
+                    smith.places(sent.alarm.id) { it.coming["3307"]!!.metres < 200 }
+                    assertTrue("only the officer in trouble sees the responders", jones.places.value.getValue(sent.alarm.id).coming.isEmpty())
+                    assertEquals("2", look("positions"))
+
                     val restarted = System.currentTimeMillis()
                     look("restart")
                     for (phone in listOf(smith, jones)) phone.live.state.first { it is Connection.Live && it.heardAt >= restarted }
                     assertEquals(sent.alarm.id, (smith.desk.state.value.own as Own.Active).alarm.id)
                     assertTrue("still answered, so still quiet", jones.desk.state.value.others.single().responding)
+                    smith.at(0.018)
+                    jones.places(sent.alarm.id) { it.officer?.lat == 0.018 }
 
                     // Cancelled while the server is away.
                     look("stop")
@@ -160,6 +182,8 @@ class EndToEndTest {
                     look("start")
                     assertEquals(Outcome.ThreatResolved, smith.desk { it.own == null }.ended?.outcome)
                     jones.desk { s -> s.others.single().outcome == Outcome.ThreatResolved }
+                    for (phone in listOf(smith, jones)) phone.places.first { it.isEmpty() }
+                    while (look("positions") != "0") delay(50)
                     smith.desk.seen()
 
                     // Raised while it is away.
