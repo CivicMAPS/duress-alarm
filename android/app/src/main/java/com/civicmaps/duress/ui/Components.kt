@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -100,6 +102,23 @@ fun ColumnScope.Body(end: (@Composable ColumnScope.() -> Unit)? = null, content:
     )
     if (end != null) Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = end)
 }
+
+/** A map above [content]. The map gets what the rest leaves, and never less than two fifths. [over] lies on the map. */
+@Composable
+fun ColumnScope.MapBody(map: @Composable () -> Unit, over: @Composable () -> Unit, end: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) =
+    BoxWithConstraints(Modifier.weight(1f)) {
+        val most = maxHeight * 0.6f
+        Column {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                map()
+                Box(Modifier.padding(12.dp)) { over() }
+            }
+            Column(Modifier.heightIn(max = most).background(Tokens.Surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+                end()
+            }
+        }
+    }
 
 @Composable
 fun AppHeader(title: String, sub: String? = null, onBack: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {

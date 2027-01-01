@@ -49,6 +49,7 @@ jobs:
           # Repository secrets, which a pull request from a fork does not get. See android/README.md.
           TEST_SIGNING_KEY: ${{ secrets.TEST_SIGNING_KEY }}
           GOOGLE_REGISTRATION: ${{ secrets.GOOGLE_REGISTRATION }}
+          MAPS_ANDROID_KEY: ${{ secrets.MAPS_ANDROID_KEY }}
         run: |
           if [ -n "$TEST_SIGNING_KEY" ]; then
             export TEST_KEY_FILE="$RUNNER_TEMP/test.p12"
@@ -62,8 +63,10 @@ jobs:
           unset TEST_SIGNING_KEY GOOGLE_REGISTRATION
           ./gradlew testDrillDebugUnitTest lintDrillDebug assembleDrillRelease assembleLiveRelease
       - name: Check the built apps
+        env:
+          MAP: ${{ secrets.MAPS_ANDROID_KEY && 'with-map' }}
         run: |
-          ./check-apk.sh app/build/outputs/apk/drill/release/app-drill-release.apk com.civicmaps.duress.test
+          ./check-apk.sh app/build/outputs/apk/drill/release/app-drill-release.apk com.civicmaps.duress.test $MAP
           ./check-apk.sh app/build/outputs/apk/live/release/app-live-release-unsigned.apk com.civicmaps.duress
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs app/build/outputs/apk/drill/release/app-drill-release.apk
       # The test copy, to download and install from a phone. As it is, not in a zip file.

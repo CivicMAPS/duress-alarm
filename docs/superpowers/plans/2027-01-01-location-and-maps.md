@@ -195,9 +195,9 @@ Replaces "Location is not built yet in this copy" everywhere. Until Part B the s
 
 The map key is limited to this app's name and signing certificate. Today every test build is signed with a new key, so the map would refuse it. `test-key.sh` runs in the owner's CloudShell and prints one value to paste into the GitHub secret `TEST_SIGNING_KEY`, and the certificate fingerprint Google asks for. From then on a new test build also installs over the old one. This key signs only the test copy. The map key itself is the GitHub secret `MAPS_ANDROID_KEY`.
 
-- [ ] **Step 1: Write the failing tests:** pins are red for the officer, green for responders and light blue for "You" on the officer's own phone, with name and number; accuracy circles; the view fits all pins once and then leaves the officer's zoom alone; a screen reader hears who is where; no key, no Google services or no network shows the Part A page; a build without the secrets still succeeds and has no map.
-- [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run tests, lint and `check-apk.sh`,** which now also fails if a key is in a build that should have none. Expected: PASS.
-- [ ] **Step 5: Commit** "Alarm map".
+- [x] **Step 1: Write the failing tests:** pins are red for the officer, green for responders and light gold for "You", as in the approved drawing, on the officer's own phone, with name and number; accuracy circles; the view fits all pins once and then leaves the officer's zoom alone; a screen reader hears who is where; no key, no Google services or no network shows the Part A page; a build without the secrets still succeeds and has no map.
+- [x] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run tests, lint and `check-apk.sh`,** which now also fails if a key is in a build that should have none. Expected: PASS.
+- [x] **Step 5: Commit** "Alarm map".
 
 ### Task 6: Routes and arrival times
 

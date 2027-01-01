@@ -10,8 +10,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 
-/** How far away a responder is in a straight line. [at] is when the older of the two positions was taken. */
-data class Coming(val metres: Int, val at: Long)
+/** A responder at [fix], and how far away in a straight line. [at] is when the older of the two positions was taken. */
+data class Coming(val metres: Int, val at: Long, val fix: Fix)
 
 /** What this phone may know about one alarm: where the [officer] is, and for that officer how far away each responder is, by number. */
 data class Places(val officer: Fix? = null, val coming: Map<String, Coming> = emptyMap()) {
@@ -36,7 +36,7 @@ class PositionNews(private val alarms: List<OfAlarm>) {
     fun places(now: Long): Map<String, Places> = alarms.associate { a ->
         val coming = a.responders.mapNotNull { r ->
             if (a.officer == null || r.position == null || r.distance == null) null
-            else r.number to Coming(r.distance.roundToInt(), now - maxOf(a.officer.age, r.position.age))
+            else r.number to Coming(r.distance.roundToInt(), now - maxOf(a.officer.age, r.position.age), r.position.at(now))
         }
         a.id to Places(a.officer?.at(now), coming.toMap())
     }

@@ -121,7 +121,7 @@ class LiveClient(
     }
 
     /** Runs until cancelled. */
-    suspend fun run() = store.current.collectLatest { session ->
+    suspend fun run(): Nothing = store.current.collectLatest { session ->
         connection.value = Connection.Reconnecting(clock())
         backoff.reset()
         if (session != null) stayConnected(session)

@@ -4,7 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -22,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +41,7 @@ import com.civicmaps.duress.ui.Body
 import com.civicmaps.duress.ui.Civic
 import com.civicmaps.duress.ui.Icon
 import com.civicmaps.duress.ui.InfoCard
+import com.civicmaps.duress.ui.MapBody
 import com.civicmaps.duress.ui.Notice
 import com.civicmaps.duress.ui.PrimaryButton
 import com.civicmaps.duress.ui.RoundIcon
@@ -68,22 +72,25 @@ data class Where(val now: Long, val places: Map<String, Places> = emptyMap(), va
 private val Alarm.who get() = "$lastName $number"
 private val Responder.who get() = "$lastName $number"
 
-/** [me] is this officer's number. */
+/** [me] is this officer's number. Without a [map], or a position to put on it, the pages say the same in words. */
 @Composable
-fun AlarmScreen(page: AlarmPage, me: String, screenLock: Boolean, actions: AlarmActions, where: Where) = when (page) {
-    is AlarmPage.Mine -> MyAlarm(page.own, page.others, actions, where)
+fun AlarmScreen(page: AlarmPage, me: String, screenLock: Boolean, actions: AlarmActions, where: Where, map: DrawMap? = null) = when (page) {
+    is AlarmPage.Mine -> MyAlarm(page.own, page.others, actions, where, map)
     AlarmPage.Cancel -> CancelScreen(screenLock, actions)
-    is AlarmPage.One -> OneAlarm(page.alarm, page.telling, me, actions, where)
+    is AlarmPage.One -> OneAlarm(page.alarm, page.telling, me, actions, where, map)
     is AlarmPage.Several -> SeveralAlarms(page, actions)
     is AlarmPage.Ended -> EndedAlarm(page.alarm, actions)
 }
 
 /** C6. Nothing red, as others may see this screen. */
 @Composable
-private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions, where: Where) = Screen {
+private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions, where: Where, map: DrawMap?) = Screen {
     val active = own as? Own.Active
     AppHeader("Your alarm", active?.let { "Raised ${clock(it.alarm.raisedAt, seconds = true)}" })
-    Body(end = { if (own !is Own.Cancelling) SecondaryButton("Cancel alarm", actions.cancelling) }) {
+    val seen = active?.let { where.places[it.alarm.id] }
+    val you = seen?.officer?.let { pin("You", Tokens.AccentLight, it, where) }
+    val end: @Composable ColumnScope.() -> Unit = { if (own !is Own.Cancelling) SecondaryButton("Cancel alarm", actions.cancelling) }
+    val content: @Composable ColumnScope.() -> Unit = {
         when (own) {
             is Own.Sending -> {
                 Notice(StatusKind.Warning, "Not sent yet", "Still trying. Use your radio if you can.")
@@ -116,7 +123,12 @@ private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions, where:
             RowCard(*others.map<Alarm, @Composable () -> Unit> { { SettingRow(R.drawable.ic_users, it.who, "Also needs help. Raised ${clock(it.raisedAt, seconds = true)}") {} } }.toTypedArray())
         }
     }
+    if (map == null || active == null || you == null) return@Screen Body(end, content)
+    val coming = active.alarm.responders.mapNotNull { r -> seen.coming[r.number]?.let { pin(r.who, Tokens.StatusActive, it.fix, where) } }
+    MapBody({ map(listOf(you) + coming, Modifier.fillMaxSize()) }, over = {}, end, content)
 }
+
+private fun pin(name: String, colour: Color, at: Fix, where: Where) = Pin(name, colour, at, if (where.old(at.at)) age(where.now - at.at) else null)
 
 /** [seen] when a position was shared already. It may even go on, if only "all the time" is missing. */
 @Composable
@@ -199,31 +211,50 @@ private fun CodeOneHeader(text: String, onBack: () -> Unit) = Row(
 
 /** D3 until this officer has answered, then D4. */
 @Composable
-private fun OneAlarm(alarm: Alarm, telling: Boolean, me: String, actions: AlarmActions, where: Where) = Screen {
+private fun OneAlarm(alarm: Alarm, telling: Boolean, me: String, actions: AlarmActions, where: Where, map: DrawMap?) = Screen {
     BackHandler(onBack = actions.back)
     val answered = telling || alarm.responding
     if (answered) AppHeader(alarm.who, "Raised ${clock(alarm.raisedAt, seconds = true)}", onBack = actions.back) { CodeOneBadge() }
     else CodeOneHeader("${alarm.who} needs help", actions.back)
     val at = where.places[alarm.id]?.officer
-    Body(end = {
+    val end: @Composable ColumnScope.() -> Unit = {
         if (!answered) PrimaryButton(ACKNOWLEDGE, { actions.acknowledge(alarm.id) })
         else if (at != null && where.directions) PrimaryButton("Open in Google Maps", { actions.directions(at) }, icon = R.drawable.ic_navigation)
-    }) {
+    }
+    if (map != null && at != null) {
+        val you = where.mine?.takeIf { answered && !where.old(it.at) }?.let { pin("You", Tokens.StatusActive, it, where) }
+        val pins = listOfNotNull(pin(alarm.who, Tokens.StatusEmergency, at, where), you)
+        return@Screen MapBody({ map(pins, Modifier.fillMaxSize()) }, over = { if (alarm.responding) AlsoResponding(alarm, me) }, end) {
+            if (telling) NotToldYet(alarm)
+            if (!answered) Text("Raised ${clock(alarm.raisedAt, seconds = true)}", style = Civic.body, color = Tokens.Neutral900)
+            if (where.old(at.at)) OldPosition(alarm, at, where)
+            HowFar(at, answered, where)
+            WhoResponds(alarm, me)
+            if (answered && !where.allowed) LocationOff(actions, seen = where.mine != null)
+        }
+    }
+    Body(end) {
         if (alarm.responding) AlsoResponding(alarm, me)
         InfoCard {
             Text(alarm.who, style = Civic.title, color = Tokens.Neutral900)
             Text("Raised ${clock(alarm.raisedAt, seconds = true)}", style = Civic.body, color = Tokens.Neutral900)
             if (alarm.responding) Text("You are responding", style = Civic.bodyBold, color = Tokens.StatusActiveStrong)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                Icon(R.drawable.ic_users, 20.dp, Tokens.Neutral600)
-                Text(responding(alarm, me), style = Civic.small, color = Tokens.Neutral600)
-            }
+            WhoResponds(alarm, me)
         }
-        if (telling) Notice(StatusKind.Warning, "${alarm.lastName} has not been told yet", "Still trying. Use your radio if you can.")
+        if (telling) NotToldYet(alarm)
         WhereOfficerIs(alarm, at, answered, where)
         if (answered && !where.allowed) LocationOff(actions, seen = where.mine != null)
     }
 }
+
+@Composable
+private fun WhoResponds(alarm: Alarm, me: String) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.semantics(mergeDescendants = true) {}) {
+    Icon(R.drawable.ic_users, 20.dp, Tokens.Neutral600)
+    Text(responding(alarm, me), style = Civic.small, color = Tokens.Neutral600)
+}
+
+@Composable
+private fun NotToldYet(alarm: Alarm) = Notice(StatusKind.Warning, "${alarm.lastName} has not been told yet", "Still trying. Use your radio if you can.")
 
 /** The distance only once this officer has answered: until then this phone does not read its own position. */
 @Composable
@@ -232,25 +263,30 @@ private fun WhereOfficerIs(alarm: Alarm, at: Fix?, answered: Boolean, where: Whe
     if (at == null) {
         return if (long) Notice(StatusKind.Warning, "No position yet. Ask by radio.", "Still trying.") else Notice(StatusKind.Neutral, "Locating ${alarm.lastName}")
     }
+    if (where.old(at.at)) OldPosition(alarm, at, where)
+    InfoCard { HowFar(at, answered, where) }
+}
+
+@Composable
+private fun OldPosition(alarm: Alarm, at: Fix, where: Where) =
+    Notice(StatusKind.Warning, "Position is ${age(where.now - at.at)} old", "${alarm.lastName} may have moved. Still trying to update.")
+
+@Composable
+private fun HowFar(at: Fix, answered: Boolean, where: Where) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     val old = where.old(at.at)
-    if (old) Notice(StatusKind.Warning, "Position is ${age(where.now - at.at)} old", "${alarm.lastName} may have moved. Still trying to update.")
-    InfoCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                val far = where.mine?.takeUnless { where.old(it.at) }?.let { distance(metres(it, at)) + if (old) " to last position" else " away" }
-                val title = when {
-                    !answered -> "Position found"
-                    far != null -> far
-                    where.allowed -> "Finding the distance"
-                    else -> "Distance not known"
-                }
-                Text(title, style = if (answered && far != null && !old) Civic.display else Civic.title, color = Tokens.Neutral900)
-                if (answered && far != null) Text("In a straight line", style = Civic.body, color = Tokens.Neutral900)
-                Text(within(at), style = Civic.body, color = Tokens.Neutral900)
-            }
-            if (!old) StatusBadge(StatusKind.Ok, R.drawable.ic_map_pin, where.ago(at.at).uppercase())
+    Column(Modifier.weight(1f)) {
+        val far = where.mine?.takeUnless { where.old(it.at) }?.let { distance(metres(it, at)) + if (old) " to last position" else " away" }
+        val title = when {
+            !answered -> "Position found"
+            far != null -> far
+            where.allowed -> "Finding the distance"
+            else -> "Distance not known"
         }
+        Text(title, style = if (answered && far != null && !old) Civic.display else Civic.title, color = Tokens.Neutral900)
+        if (answered && far != null) Text("In a straight line", style = Civic.body, color = Tokens.Neutral900)
+        Text(within(at), style = Civic.body, color = Tokens.Neutral900)
     }
+    if (!old) StatusBadge(StatusKind.Ok, R.drawable.ic_map_pin, where.ago(at.at).uppercase())
 }
 
 private fun responding(alarm: Alarm, me: String) = alarm.responders.let { all ->
