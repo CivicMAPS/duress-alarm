@@ -50,6 +50,12 @@ jobs:
         run: |
           ./check-apk.sh app/build/outputs/apk/drill/debug/app-drill-debug.apk com.civicmaps.duress.test
           ./check-apk.sh app/build/outputs/apk/live/debug/app-live-debug.apk com.civicmaps.duress
+      # The test copy, to download and install from a phone. As it is, not in a zip file.
+      - run: cp app/build/outputs/apk/drill/debug/app-drill-debug.apk duress-test.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          path: android/duress-test.apk
+          archive: false
       - run: npm ci
         working-directory: server
       - name: The app's own code against a real server
