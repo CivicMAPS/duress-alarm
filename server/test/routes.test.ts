@@ -4,7 +4,7 @@ import { googleRouter } from '../src/routes.ts';
 // In the open ocean.
 const from = { lat: 0.0123, lon: 0.0717 }, to = { lat: 0.0456, lon: 0.0717 };
 const answer = (routes: unknown, status = 200) => new Response(JSON.stringify({ routes }), { status });
-const good = () => answer([{ duration: '165s', distanceMeters: 1_912, polyline: { encodedPolyline: '_p~iF~ps|U' } }]);
+const good = () => answer([{ duration: '165s', distanceMeters: 1_912, polyline: { encodedPolyline: '??_ibE_ibE' } }]);
 
 function setup(reply: (signal: AbortSignal) => Response | Promise<Response>, timeoutMs?: number) {
   const asked: { url: string; init: any }[] = [], logged: string[] = [], clock = { now: 0 };
@@ -17,7 +17,7 @@ function setup(reply: (signal: AbortSignal) => Response | Promise<Response>, tim
 
 test('a drive is asked for with traffic, and a walk without', async () => {
   const { route, asked } = setup(good);
-  expect(await route(from, to, false)).toEqual({ seconds: 165, metres: 1_912, line: '_p~iF~ps|U', walk: false });
+  expect(await route(from, to, false)).toEqual({ seconds: 165, metres: 1_912, line: '??_ibE_ibE', walk: false });
   expect(await route(from, to, true)).toMatchObject({ walk: true });
   const [drive, walk] = asked.map((a) => JSON.parse(a.init.body));
   const ends = { origin: { location: { latLng: { latitude: 0.0123, longitude: 0.0717 } } }, destination: { location: { latLng: { latitude: 0.0456, longitude: 0.0717 } } } };

@@ -130,7 +130,7 @@ test('the sweep removes what was missed, and a responder who signed off', async 
   expect(await stored()).toEqual([smith.officer.id]);
 });
 
-const WAY = { seconds: 360, metres: 1_900, line: '_p~iF~ps|U', walk: false };
+const WAY = { seconds: 360, metres: 1_900, line: '??_ibE_ibE', walk: false };
 const older = (seconds: number) => alpha.pool.query("update routes set asked_at = asked_at - $1 * interval '1 second', found_at = found_at - $1 * interval '1 second'", [seconds]);
 /** An alarm with one responder, both with a position. */
 async function onTheWay(): Promise<string> {
