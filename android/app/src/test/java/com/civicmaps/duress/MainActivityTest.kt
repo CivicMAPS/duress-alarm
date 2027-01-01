@@ -6,6 +6,7 @@ import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import androidx.test.platform.app.InstrumentationRegistry
 import android.content.Intent
+import android.hardware.biometrics.BiometricPrompt
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -13,12 +14,21 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
+import com.civicmaps.duress.alarm.AlarmNews
+import com.civicmaps.duress.alarm.CancelCheck
+import com.civicmaps.duress.alarm.Outcome
+import com.civicmaps.duress.alarm.Own
+import com.civicmaps.duress.alarm.Trigger
+import com.civicmaps.duress.alarm.alarm
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.Session
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
+import android.app.KeyguardManager
+import androidx.compose.ui.test.onFirst
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,6 +50,7 @@ class MainActivityTest {
     }
 
     @After fun close() {
+        app.desk.sessionEnded()
         scenario?.close()
     }
 
@@ -116,5 +127,55 @@ class MainActivityTest {
         compose.onNodeWithText("Fix now").performClick()
         while (compose.onAllNodesWithText("Let colleagues find you").fetchSemanticsNodes().isEmpty()) compose.onNodeWithText("Do this later").performClick()
         compose.onNodeWithText("Turn on Location for this phone.").assertExists()
+    }
+
+    @Test
+    fun `during your own alarm the app opens on it, and cancelling needs a reason`() {
+        app.store.save(session)
+        app.desk.raise(Trigger.Button)
+        open(MainActivity.SIGN_OFF)
+        compose.onNodeWithText("Not sent yet").assertIsDisplayed()
+        compose.onNodeWithText("Sign off?").assertDoesNotExist()
+        compose.onNodeWithText("Sign off").assertDoesNotExist()
+        compose.onNodeWithText("Cancel alarm").performClick()
+        compose.onNodeWithText("Activated in error").performClick()
+        val lock = shadowOf(app.getSystemService(KeyguardManager::class.java))
+        lock.setIsDeviceSecure(true)
+        compose.onNodeWithText("Confirm and cancel alarm").performClick()
+        compose.waitForIdle()
+        assertTrue("with a screen lock, the reason alone does not cancel", app.desk.state.value.own is Own.Sending)
+        lock.setIsDeviceSecure(false)
+        compose.onNodeWithText("Confirm and cancel alarm").performClick()
+        compose.waitForIdle()
+        assertEquals(Outcome.ActivatedInError, (app.desk.state.value.own as Own.Cancelling).outcome)
+        compose.onNodeWithText("Not cancelled yet").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a colleague's alarm opens, can be left, and stays one tap away`() {
+        app.store.save(session)
+        open()
+        app.desk.received(AlarmNews(1, listOf(alarm("b", "JONES"))))
+        compose.waitForIdle()
+        compose.onNodeWithText("Acknowledge and respond").performClick()
+        assertEquals(setOf("b"), app.desk.state.value.telling)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("1 active alarm").performClick()
+        compose.onAllNodesWithText("JONES 3307").onFirst().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        scenario!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, Intent(app, MainActivity::class.java)) }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("JONES 3307").onFirst().assertIsDisplayed()
+    }
+
+    @Test
+    fun `only a passed check cancels the alarm`() {
+        var passed = 0
+        val answer = CancelCheck.answer { passed++ }
+        answer.onAuthenticationFailed()
+        answer.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, "")
+        assertEquals(0, passed)
+        answer.onAuthenticationSucceeded(null)
+        assertEquals(1, passed)
     }
 }

@@ -23,7 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.civicmaps.duress.alarm.AlarmActions
+import com.civicmaps.duress.alarm.AlarmPages
+import com.civicmaps.duress.alarm.AlarmScreen
 import com.civicmaps.duress.alarm.ButtonPlace
+import com.civicmaps.duress.alarm.CancelCheck
 import com.civicmaps.duress.live.LiveService
 import com.civicmaps.duress.session.PasswordModel
 import com.civicmaps.duress.session.SignOnModel
@@ -55,6 +59,7 @@ class MainActivity : ComponentActivity() {
     private var signingOn by mutableStateOf(false)
     private var askSignOff by mutableStateOf(false)
     private lateinit var setup: SetupModel
+    private var pages by mutableStateOf(AlarmPages())
 
     /** Goes up each time the officer comes back, when settings may have changed. */
     private var returns by mutableIntStateOf(0)
@@ -76,6 +81,7 @@ class MainActivity : ComponentActivity() {
         val allowedHere = SetupChecks.inPersonalProfile(this)
         setup = SetupModel(SetupChecks.read(this))
         askSignOff = intent.action == SIGN_OFF && savedInstanceState == null
+        intent.getStringExtra(ALARM)?.let { pages = pages.opened(it) }
         setContent { DuressTheme { if (allowedHere) Pages() else WrongProfileScreen() } }
     }
 
@@ -95,6 +101,13 @@ class MainActivity : ComponentActivity() {
             signingOn = false
             LiveService.check(this@MainActivity)
         }
+        val state by duress.desk.state.collectAsState()
+        val at = pages.after(state)
+        SideEffect {
+            pages = at
+            if (state.own != null) askSignOff = false
+        }
+        at.page(state)?.let { return AlarmScreen(it, s.number, check.needed, alarmActions) }
         val lowest by duress.live.minAppVersion.collectAsState()
         when (page) {
             Page.Setup -> SetupPages()
@@ -114,12 +127,24 @@ class MainActivity : ComponentActivity() {
                 }
                 HomeScreen(
                     s, homeState(null, setup.checks, connection, now, lowest, BuildConfig.VERSION_NAME), connection, now,
-                    HomeActions(fix = { openSetup(); setup.begin() }, signOff = { askSignOff = false; duress.signOff() }, settings = { page = Page.Settings }, stay = { askSignOff = false }),
-                    confirmSignOff = askSignOff,
+                    HomeActions(fix = { openSetup(); setup.begin() }, signOff = { askSignOff = false; duress.signOff() }, settings = { page = Page.Settings }, stay = { askSignOff = false }, alarms = { pages = pages.reopened() }),
+                    confirmSignOff = askSignOff, alarms = state.others.count { it.active },
                 )
             }
         }
     }
+
+    private val check = CancelCheck(this)
+    private val alarmActions = AlarmActions(
+        acknowledge = { duress.desk.acknowledge(it) },
+        open = { pages = pages.opened(it) },
+        cancelling = { pages = pages.cancelling() },
+        cancel = { reason -> check.ask { duress.desk.cancel(reason) } },
+        back = {
+            val state = duress.desk.state.value
+            if (state.own == null && state.ended != null) duress.desk.seen() else pages = pages.back(state)
+        },
+    )
 
     private fun openSetup() {
         setup = SetupModel(SetupChecks.read(this))
@@ -141,6 +166,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        pages = pages.reopened().let { intent.getStringExtra(ALARM)?.let(it::opened) ?: it }
         if (intent.action != SIGN_OFF) return
         page = Page.Home
         askSignOff = true
@@ -174,7 +200,11 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Opens with the "Sign off?" question. */
         const val SIGN_OFF = "com.civicmaps.duress.SIGN_OFF"
-        fun open(context: Context) = context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        private const val ALARM = "alarm"
+
+        /** Opens on [alarm], or on whatever alarm there is. */
+        fun open(context: Context, alarm: String? = null) =
+            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(ALARM, alarm))
 
         @Volatile var visible = false
             private set

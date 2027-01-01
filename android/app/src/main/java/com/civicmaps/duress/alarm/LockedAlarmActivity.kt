@@ -62,16 +62,16 @@ class LockedAlarmActivity : ComponentActivity() {
                         answered = next.id
                         duress.desk.acknowledge(next.id)
                     }
-                    mine != null -> LockedAnswered(mine, mine.id in state.telling, ::unlock)
+                    mine != null -> LockedAnswered(mine, mine.id in state.telling) { unlock(mine.id) }
                     else -> LaunchedEffect(Unit) { finish() }
                 }
             }
         }
     }
 
-    private fun unlock() {
+    private fun unlock(alarm: String) {
         getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this, null)
-        MainActivity.open(this)
+        MainActivity.open(this, alarm)
         finish()
     }
 

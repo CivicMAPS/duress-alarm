@@ -36,12 +36,12 @@ class HomeScreensTest {
         compose.show(name) { HomeScreen(session, state, connection, now = 5_000, actions = actions, confirmSignOff = confirming) }
 
     @Test
-    fun `B1 setup complete does not claim to be ready`() {
-        home("B1", HomeState.SetupComplete)
-        compose.onNodeWithText("Setup complete").assertIsDisplayed()
-        compose.onNodeWithText("Alarms are not built yet in this copy. Keep using your radio.").assertIsDisplayed()
+    fun `B1 ready, and the test copy still says to use the radio`() {
+        home("B1", HomeState.Ready)
+        compose.onNodeWithText("Ready").assertIsDisplayed()
+        compose.onNodeWithText("This phone can send and receive alarms").assertIsDisplayed()
+        compose.onNodeWithText("Test copy. Keep using your radio.").assertIsDisplayed()
         compose.onNodeWithText("Live, checked 5 s ago").assertIsDisplayed()
-        assertEquals(0, compose.onAllNodesWithText("Ready").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -61,7 +61,7 @@ class HomeScreensTest {
 
     @Test
     fun `B3 signing off asks first`() {
-        home("B1-before-B3", HomeState.SetupComplete)
+        home("B1-before-B3", HomeState.Ready)
         compose.onNodeWithText("Sign off").performClick()
         compose.onNodeWithText("Sign off?").assertIsDisplayed()
         assertEquals(emptyList<String>(), did)

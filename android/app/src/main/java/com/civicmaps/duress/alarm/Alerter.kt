@@ -25,7 +25,7 @@ class Alerter(private val context: Context, private val desk: AlarmDesk) {
     private val siren = Siren(context)
     private val banner = AlarmBanner(context, Overlays(context)) {
         desk.acknowledge(it.id)
-        MainActivity.open(context)
+        MainActivity.open(context, it.id)
     }
     private val handler = Handler(Looper.getMainLooper())
     private var waiting = emptyList<Alarm>()
