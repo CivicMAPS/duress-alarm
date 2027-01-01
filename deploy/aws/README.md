@@ -53,7 +53,7 @@ echo yes | nohup bash duress-alarm/deploy/aws/setup.sh > setup.log 2>&1 &
 
 GitHub, Actions, Deploy, Run workflow, on `main`. First choose **Show what would change**, then **Deploy**. Charges start with the first Deploy.
 
-Then confirm the email AWS sends, or alarms go nowhere. `RunCommand` in the output runs the commands in `server/README.md`. Never run `make-password` there: its output would be kept in the log.
+Then confirm the email AWS sends, or alarms go nowhere. Set up each client by running `new-client.sh` in CloudShell. `RunCommand` in the output runs the other commands in `server/README.md`. Never run `make-password` there: its output would be kept in the log.
 
 ## Monthly cost
 

@@ -15,11 +15,11 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | Task | State |
 |---|---|
 | 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 100 server tests, 14 browser tests |
-| 8 AWS stack | Done, 17 tests. **Not deployed**. GitHub deploys it when a person starts it (`.github/workflows/deploy.yml`), after the owner's one-time setup (`deploy/aws/README.md`). A month: test about US$75, live about US$117 |
+| 8 AWS stack | Done, 19 tests. **The test server has been live since 1/1/2027** at `https://duress.dev.civicmaps.com.au`. The owner deployed it, and its warning email is confirmed. GitHub deploys it when a person starts it (`.github/workflows/deploy.yml`). A month: test about US$75, live about US$117 |
 | 9 Android app and design system | Done, 7 tests |
 | 10 Sign on and guided setup | Done, 45 tests in all |
 | 11 Stay connected, home and settings | Done, 112 app tests in all |
-| 12 End-to-end proof | Done: `android/end-to-end.sh` runs the app's own code against a real server, and in CI. The phone test is written (`docs/testing/accounts-and-readiness.md`) and waits for a test server |
+| 12 End-to-end proof | Done: `android/end-to-end.sh` runs the app's own code against a real server, and in CI. The phone test is written (`docs/testing/accounts-and-readiness.md`) and can start |
 | Final independent review | Done on `53ae9d2`: nothing critical, 7 important and 8 smaller findings, all 15 fixed with tests. Reconnecting while asleep needs phone test step 15 to prove |
 | Codex review | Clean. PR #2 merged on 31/12/2026 |
 | Two tests that failed at random on `main` | Fixed in PR #3. Both were faults in the tests, about timing, not in the app or server |
@@ -50,7 +50,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Waiting on the owner
 
-- The owner's word to deploy the test server. The one-time setup is finished, and **Show what would change** passed on 1/1/2027. Don't deploy before the pull request "Keep the warning address out of resource names" is merged. The test address is `duress.dev.civicmaps.com.au`.
+- The first client and administrator on the test server (`deploy/aws/new-client.sh` in CloudShell), then the 16-step phone test (`docs/testing/accounts-and-readiness.md`) with the test copy.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.
 - One S26 Ultra for the trial, and later a second.
@@ -60,7 +60,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - A phone's timers stop while it sleeps, but it still answers the server's pings. The server counts an answered ping as hearing from the phone, or every phone would show "Not heard from" overnight.
 - A connection that has sent nothing keeps Node from closing, so `app.ts` closes those itself when stopping. It made one page test fail in CI.
 - `injectWS` test phones do not answer pings unless `_autoPong` is set.
-- The app has no server address until one exists: build with `-PdrillServer=https://…` (`android/app/build.gradle.kts`).
+- The test copy uses the test server (`drillServer` in `android/gradle.properties`). The live copy has no server address until one exists: `-PliveServer=https://…`.
 - Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.
 - Builds signed with different keys cannot update each other. Until there is a release key, uninstall the old trial before installing a new build.
 - A self-update can force-stop the app (4 of 5 self-updates in the personal profile ended with no update message), so neither the sticky service restart nor `MY_PACKAGE_REPLACED` can be relied on. Exact alarms survive it. Opening the app and the alarm-based check both restore the service (each proven on its own).
