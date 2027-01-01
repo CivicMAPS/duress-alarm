@@ -46,14 +46,21 @@ class SosButton(private val context: Context, private val overlays: Overlays, pr
     private val at = Overlays.place(size, size)
     private val view = SosView(context, size, ::dragged, ::dropped, ::holding, onHold, onTap)
     private var ring: RingView? = null
+    private var covered = 0
 
     /** Shows it, or moves it to its place after the screen or the setting changed. */
     fun show() {
         val (x, y) = kept.place
         val room = room()
         at.x = (x * room.first).toInt()
-        at.y = (y * room.second).toInt()
+        at.y = (y * room.second).toInt().coerceAtLeast(covered).coerceAtMost(room.second)
         if (view.parent == null) overlays.add(view, at) else overlays.move(view, at)
+    }
+
+    /** Keeps clear of the top [px] of the screen. */
+    fun below(px: Int) {
+        covered = px
+        if (view.parent != null) show()
     }
 
     fun hide() {

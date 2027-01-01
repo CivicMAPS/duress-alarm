@@ -60,9 +60,16 @@ object Notices {
 
     fun own(context: Context, own: Own?) = manager(context).notify(RUNNING, running(context, own))
 
-    fun notSent(context: Context) {
+    /** What the session's end left unsent, if anything. */
+    fun lost(context: Context, own: Own?) {
+        val title = when (own) {
+            is Own.Sending -> "Your alarm was not sent"
+            is Own.Cancelling -> "Your alarm may still be active"
+            else -> return
+        }
+        val what = if (own is Own.Sending) "it" else "your cancel"
         channels(context)
-        show(context, NOT_SENT, build(context, ATTENTION, "Your alarm was not sent", "You were signed off before it reached the server. Use your radio."))
+        show(context, NOT_SENT, build(context, ATTENTION, title, "You were signed off before $what reached the server. Use your radio."))
     }
 
     fun notReady(context: Context, problems: List<Problem>) =

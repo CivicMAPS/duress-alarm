@@ -13,7 +13,7 @@ class AlarmPagesTest {
         return pages.page(state)
     }
     private fun others(vararg alarms: Alarm) = DeskState(others = alarms.toList())
-    private val own = Own.Active(alarm("m", "SMITH", "p"), 1)
+    private val own = Own.Active(alarm("m", "SMITH", "p"))
 
     @Test
     fun `no alarm, no page`() = assertNull(see(others(alarm("b", ended = Outcome.FalseAlarm))))
@@ -65,11 +65,11 @@ class AlarmPagesTest {
     @Test
     fun `your own alarm comes before everything, and cancelling asks for a reason first`() {
         see(others(alarm("b")))
-        assertEquals(AlarmPage.Mine(own), see(DeskState(own, listOf(alarm("b")))))
+        assertEquals(AlarmPage.Mine(own, listOf(alarm("b"))), see(DeskState(own, listOf(alarm("b"), alarm("c", ended = Outcome.FalseAlarm)))))
         pages = pages.cancelling()
         assertEquals(AlarmPage.Cancel, see())
         pages = pages.back(state)
-        assertEquals(AlarmPage.Mine(own), see())
+        assertEquals(AlarmPage.Mine(own, listOf(alarm("b"))), see())
         pages = pages.cancelling()
         val sent = Own.Cancelling("p", Outcome.FalseAlarm)
         assertEquals(AlarmPage.Mine(sent), see(DeskState(sent)))

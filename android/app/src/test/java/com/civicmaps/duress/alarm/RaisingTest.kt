@@ -73,7 +73,7 @@ class RaisingTest {
 
     private val id = "p"
     private fun active(vararg responders: String, others: Int? = 3) =
-        DeskState(Own.Active(alarm("a", "SMITH", id, responders = responders.map { Responder(it, it, "2027-01-01T04:36:20Z") }), others))
+        DeskState(Own.Active(alarm("a", "SMITH", id, responders = responders.map { Responder(it, it, "2027-01-01T04:36:20Z") }, others = others)))
 
     @Test
     fun `holding for a second raises an alarm, with a ring while holding`() {
@@ -182,7 +182,36 @@ class RaisingTest {
     fun `it says when nobody else can hear the alarm`() {
         raising.show(DeskState(Own.Sending(id)))
         raising.show(active(others = 0))
-        assertEquals("Sent, but no other phone is connected Use your radio.", popup())
+        assertEquals("Sent, but no other phone can sound Use your radio.", popup())
+    }
+
+    @Test
+    fun `it also says so when that happens later, unless someone is coming`() {
+        raising.show(DeskState(Own.Sending(id)))
+        raising.show(active())
+        raising.show(active(others = 0))
+        assertEquals("No other phone can sound your alarm Use your radio.", popup())
+        later(16_000)
+        raising.show(active(others = 0))
+        assertNull("told once", popup())
+        raising.show(active("JONES"))
+        later(8_000)
+        raising.show(active("JONES", others = 0))
+        assertNull(popup())
+    }
+
+    @Test
+    fun `while a cancel is being sent the button still offers help`() {
+        raising.show(active())
+        raising.show(DeskState(Own.Cancelling(id, Outcome.FalseAlarm)))
+        assertEquals("SOS button. Hold for one second.", button.contentDescription)
+    }
+
+    @Test
+    fun `an alarm that ended while this phone was away is told`() {
+        raising.show(active())
+        raising.show(DeskState(ended = alarm("a", "SMITH", id).copy(endedAt = "")))
+        assertEquals("Your alarm has ended Hold the SOS button if you still need help.", popup())
     }
 
     @Test

@@ -55,7 +55,7 @@ private val Responder.who get() = "$lastName $number"
 /** [me] is this officer's number. */
 @Composable
 fun AlarmScreen(page: AlarmPage, me: String, screenLock: Boolean, actions: AlarmActions) = when (page) {
-    is AlarmPage.Mine -> MyAlarm(page.own, actions)
+    is AlarmPage.Mine -> MyAlarm(page.own, page.others, actions)
     AlarmPage.Cancel -> CancelScreen(screenLock, actions)
     is AlarmPage.One -> OneAlarm(page.alarm, page.telling, me, actions)
     is AlarmPage.Several -> SeveralAlarms(page, actions)
@@ -64,24 +64,27 @@ fun AlarmScreen(page: AlarmPage, me: String, screenLock: Boolean, actions: Alarm
 
 /** C6. Nothing red, as others may see this screen. */
 @Composable
-private fun MyAlarm(own: Own, actions: AlarmActions) = Screen {
+private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions) = Screen {
     val active = own as? Own.Active
     AppHeader("Your alarm", active?.let { "Raised ${clock(it.alarm.raisedAt, seconds = true)}" })
     Body(end = { if (own !is Own.Cancelling) SecondaryButton("Cancel alarm", actions.cancelling) }) {
         when (own) {
             is Own.Sending -> Notice(StatusKind.Warning, "Not sent yet", "Still trying. Use your radio if you can.")
-            is Own.Cancelling -> Notice(StatusKind.Warning, "Not cancelled yet", "Still trying.")
+            is Own.Cancelling -> Notice(StatusKind.Warning, "Not cancelled yet", "Still trying. Hold the SOS button if you need help again.")
             is Own.Active -> {
                 val coming = own.alarm.responders
                 if (coming.isNotEmpty()) {
                     RowCard(*coming.map<Responder, @Composable () -> Unit> { { SettingRow(R.drawable.ic_navigation, it.who, "Answered ${clock(it.at, seconds = true)}") { Responding() } } }.toTypedArray())
-                } else if (own.otherPhones == 0) {
-                    Notice(StatusKind.Warning, "No other phone is connected", "Your alarm was sent, but nobody can hear it. Use your radio.")
+                } else if (own.alarm.otherPhones == 0) {
+                    Notice(StatusKind.Warning, "No other phone can sound your alarm", "Your alarm was sent, but nobody can hear it. Use your radio.")
                 } else {
                     Notice(StatusKind.Info, "No one has responded yet", "Your alarm was sent.")
                 }
                 Notice(StatusKind.Neutral, NO_LOCATION, "Say where you are by radio.")
             }
+        }
+        if (others.isNotEmpty()) {
+            RowCard(*others.map<Alarm, @Composable () -> Unit> { { SettingRow(R.drawable.ic_users, it.who, "Also needs help. Raised ${clock(it.raisedAt, seconds = true)}") {} } }.toTypedArray())
         }
     }
 }
@@ -217,6 +220,11 @@ private fun EndedAlarm(alarm: Alarm, actions: AlarmActions) = Screen {
                 Icon(R.drawable.ic_circle_check, 64.dp, Tokens.StatusActiveStrong)
                 val why = if (alarm.outcome == Outcome.ClosedByAdministrator) "Closed" else REASONS.find { it.first == alarm.outcome }?.second ?: "Over"
                 Text(why, style = Civic.title, color = Tokens.StatusActiveStrong)
+                if (alarm.endedBy == null) {
+                    val unknown = "It ended while this phone was not connected. Hold the SOS button if you still need help."
+                    Text(unknown, style = Civic.body, color = Tokens.Neutral900, textAlign = TextAlign.Center)
+                    return@Column
+                }
                 val who = if (alarm.outcome == Outcome.ClosedByAdministrator) "an administrator" else alarm.endedBy.orEmpty()
                 Text("Ended by $who at ${clock(alarm.endedAt.orEmpty(), seconds = true)}", style = Civic.body, color = Tokens.Neutral900, textAlign = TextAlign.Center)
             }

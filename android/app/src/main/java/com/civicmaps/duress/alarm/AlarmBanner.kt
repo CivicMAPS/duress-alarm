@@ -27,7 +27,7 @@ fun needsHelp(alarm: Alarm, more: Int) =
     }
 
 /** Shown over whatever app is open. */
-class AlarmBanner(private val context: Context, private val overlays: Overlays, private val onAcknowledge: (Alarm) -> Unit) {
+class AlarmBanner(private val context: Context, private val overlays: Overlays, private val onHeight: (Int) -> Unit, private val onAcknowledge: (Alarm) -> Unit) {
     private var view: BannerView? = null
 
     /** False when it cannot be shown. */
@@ -35,14 +35,16 @@ class AlarmBanner(private val context: Context, private val overlays: Overlays, 
         val banner = view ?: BannerView(context).also {
             if (!overlays.add(it, Overlays.place(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT))) return false
             view = it
+            it.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ -> onHeight(bottom - top) }
         }
         banner.show(needsHelp(alarm, more)) { onAcknowledge(alarm) }
         return true
     }
 
     fun hide() {
-        view?.let(overlays::remove)
+        view?.let(overlays::remove) ?: return
         view = null
+        onHeight(0)
     }
 }
 

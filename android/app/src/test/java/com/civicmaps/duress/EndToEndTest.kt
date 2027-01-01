@@ -142,7 +142,7 @@ class EndToEndTest {
 
                     smith.desk!!.raise(Trigger.Volume)
                     val sent = smith.desk { it.own is Own.Active }.own as Own.Active
-                    assertEquals(1, sent.otherPhones)
+                    assertEquals(1, sent.alarm.otherPhones)
                     assertEquals("SMITH", unanswered(jones.desk(::shouldSound)).single().lastName)
                     jones.desk!!.acknowledge(sent.alarm.id)
                     jones.desk { s -> s.telling.isEmpty() && s.others.single().responding }

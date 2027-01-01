@@ -9,12 +9,12 @@ import { addAccount, freshDatabase } from './helpers.ts';
 
 let db: Database, alpha: ClientDb, beta: ClientDb, smith: OfficerSession, jones: OfficerSession, admin: AdminSession, n = 0;
 
-async function officer(c: ClientDb, lastName: string, heardMinutesAgo: number | null = 0): Promise<OfficerSession> {
+async function officer(c: ClientDb, lastName: string, heardMinutesAgo: number | null = 0, setup: object = { doNotDisturb: true, exactAlarm: true }): Promise<OfficerSession> {
   const number = String(1000 + ++n);
   const id = await addAccount(c, { lastName, number });
   const { rows } = await c.pool.query("insert into sessions (account_id, role, token_hash) values ($1, 'officer', $2) returning id", [id, randomUUID()]);
   if (heardMinutesAgo !== null) {
-    await c.pool.query("insert into readiness (session_id, setup, app_version, heard_at) values ($1, '{}', '1.0.0', now() - make_interval(mins => $2))", [rows[0].id, heardMinutesAgo]);
+    await c.pool.query("insert into readiness (session_id, setup, app_version, heard_at) values ($1, $3, '1.0.0', now() - make_interval(mins => $2))", [rows[0].id, heardMinutesAgo, JSON.stringify(setup)]);
   }
   return { db: c, sessionId: rows[0].id, officer: { id, lastName, number } };
 }
@@ -39,12 +39,12 @@ test('a raised alarm says who and when, and each phone gets its own view', async
   const { alarm, revision } = await raiseAlarm(smith, id, 'button');
   expect(alarm).toEqual({
     id: expect.any(String), lastName: 'SMITH', number: smith.officer.number, raisedAt: expect.any(String), endedAt: null,
-    outcome: null, endedBy: null, phoneId: id, responding: false, responders: [],
+    outcome: null, endedBy: null, phoneId: id, otherPhones: 1, responding: false, responders: [],
   });
   const read = await readAlarms(alpha);
   expect(read.revision).toBe(revision);
   expect(viewFor(read.alarms[0]!, smith.officer.id)).toEqual(alarm);
-  expect(viewFor(read.alarms[0]!, jones.officer.id)).toEqual({ ...alarm, phoneId: null });
+  expect(viewFor(read.alarms[0]!, jones.officer.id)).toEqual({ ...alarm, phoneId: null, otherPhones: null });
 });
 
 test('one press is one alarm, however often it is sent', async () => {
@@ -91,12 +91,24 @@ test('two officers in the same second are two alarms, newest first', async () =>
   expect(both[0]!.raisedAt >= both[1]!.raisedAt).toBe(true);
 });
 
-test('counts only other phones heard from in the last 5 minutes', async () => {
+test('counts only other phones heard from in the last 5 minutes whose siren can sound', async () => {
   await officer(alpha, 'QUIET', 6);
   await officer(alpha, 'NEVER', null);
+  await officer(alpha, 'DND', 0, { doNotDisturb: false, exactAlarm: true });
+  await officer(alpha, 'TIMER', 0, { doNotDisturb: true, exactAlarm: false });
   const gone = await officer(alpha, 'GONE');
   await alpha.pool.query("update sessions set ended_at = now(), ended_reason = 'signed_off' where id = $1", [gone.sessionId]);
-  expect((await raiseAlarm(smith, randomUUID(), 'button')).otherPhones).toBe(1);
+  expect((await raiseAlarm(smith, randomUUID(), 'button')).alarm.otherPhones).toBe(1);
+});
+
+test('a colleague with an alarm of their own is silent, so both are told that nobody can hear them', async () => {
+  const phoneId = randomUUID();
+  expect((await raiseAlarm(smith, randomUUID(), 'button')).alarm.otherPhones).toBe(1);
+  expect((await raiseAlarm(jones, phoneId, 'button')).alarm.otherPhones).toBe(0);
+  const seen = async () => viewFor((await readAlarms(alpha)).alarms.find((a) => a.lastName === 'SMITH')!, smith.officer.id).otherPhones;
+  expect(await seen()).toBe(0);
+  await cancelAlarm(jones, phoneId, 'false_alarm');
+  expect(await seen()).toBe(1);
 });
 
 test('acknowledging', async () => {

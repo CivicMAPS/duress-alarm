@@ -1,7 +1,8 @@
 package com.civicmaps.duress.alarm
 
 sealed interface AlarmPage {
-    data class Mine(val own: Own) : AlarmPage
+    /** [others] are the active alarms of colleagues. */
+    data class Mine(val own: Own, val others: List<Alarm> = emptyList()) : AlarmPage
     data object Cancel : AlarmPage
     data class One(val alarm: Alarm, val telling: Boolean) : AlarmPage
     data class Several(val alarms: List<Alarm>, val telling: Set<String>) : AlarmPage
@@ -18,7 +19,7 @@ data class AlarmPages(private val looking: String? = null, private val left: Set
     }
 
     fun page(state: DeskState): AlarmPage? {
-        if (state.own != null) return if (cancel) AlarmPage.Cancel else AlarmPage.Mine(state.own)
+        if (state.own != null) return if (cancel) AlarmPage.Cancel else AlarmPage.Mine(state.own, state.others.filter { it.active })
         if (state.ended != null) return AlarmPage.Ended(state.ended)
         val one = state.others.find { it.id == looking }
         if (one != null) return if (one.active) AlarmPage.One(one, one.id in state.telling) else AlarmPage.Ended(one)

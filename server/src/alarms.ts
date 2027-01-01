@@ -17,6 +17,8 @@ interface Responder { id: string; lastName: string; number: string; at: string }
 export interface AlarmRow {
   id: string; accountId: string; phoneId: string; lastName: string; number: string; raisedAt: string;
   endedAt: string | null; outcome: Outcome | 'closed_by_administrator' | null; endedBy: string | null; responders: Responder[];
+  /** Other phones that can sound this alarm now. Null once it has ended. */
+  otherPhones: number | null;
 }
 export interface AlarmView extends Omit<AlarmRow, 'accountId' | 'phoneId' | 'responders'> {
   phoneId: string | null; responding: boolean; responders: Omit<Responder, 'id'>[];
@@ -32,16 +34,22 @@ function phoneIdFrom(sent: unknown): string {
   return UUID.test(text) ? text.toLowerCase() : createHash('sha256').update(text).digest('hex').slice(0, 32).replace(/(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
 }
 
+// A phone is silent during its own officer's alarm. The two settings are the ones its siren cannot do without.
 const SELECT = `
   select a.id, a.account_id, a.phone_id, o.last_name, o.officer_number, a.raised_at, a.ended_at, a.outcome,
          case when a.outcome = 'closed_by_administrator' then 'administrator' when a.ended_at is not null then o.last_name end as ended_by,
          coalesce((select json_agg(json_build_object('id', r.id, 'lastName', r.last_name, 'number', r.officer_number, 'at', k.at) order by k.at)
-                     from acknowledgements k join accounts r on r.id = k.account_id where k.alarm_id = a.id), '[]') as responders
+                     from acknowledgements k join accounts r on r.id = k.account_id where k.alarm_id = a.id), '[]') as responders,
+         case when a.ended_at is null then (
+           select count(*)::int from sessions s join readiness p on p.session_id = s.id
+            where s.role = 'officer' and s.ended_at is null and p.heard_at > now() - interval '${QUIET_MS} milliseconds'
+              and p.setup @> '{"doNotDisturb": true, "exactAlarm": true}'
+              and not exists (select 1 from alarms own where own.account_id = s.account_id and own.ended_at is null)) end as other_phones
     from alarms a join accounts o on o.id = a.account_id`;
 
 const rowFrom = (r: Record<string, any>): AlarmRow => ({
   id: r.id, accountId: r.account_id, phoneId: r.phone_id, lastName: r.last_name, number: r.officer_number,
-  raisedAt: r.raised_at.toISOString(), endedAt: r.ended_at?.toISOString() ?? null, outcome: r.outcome, endedBy: r.ended_by,
+  raisedAt: r.raised_at.toISOString(), endedAt: r.ended_at?.toISOString() ?? null, outcome: r.outcome, endedBy: r.ended_by, otherPhones: r.other_phones,
   responders: r.responders.map((x: Responder) => ({ ...x, at: new Date(x.at).toISOString() })),
 });
 
@@ -53,9 +61,9 @@ const byPhoneId = (q: Queryable, accountId: string, phoneId: string) => one(q, '
 const activeOf = (q: Queryable, accountId: string) => one(q, 'a.account_id = $1 and a.ended_at is null', [accountId]);
 
 /** What one officer's phone is shown. */
-export function viewFor({ accountId: owner, phoneId, responders, ...row }: AlarmRow, accountId: string): AlarmView {
+export function viewFor({ accountId: owner, phoneId, otherPhones, responders, ...row }: AlarmRow, accountId: string): AlarmView {
   return {
-    ...row, phoneId: owner === accountId ? phoneId : null, responding: responders.some((r) => r.id === accountId),
+    ...row, phoneId: owner === accountId ? phoneId : null, otherPhones: owner === accountId ? otherPhones : null, responding: responders.some((r) => r.id === accountId),
     responders: responders.map(({ id: _private, ...r }) => r),
   };
 }
@@ -82,21 +90,18 @@ export async function hasActiveAlarm(c: pg.PoolClient, accountId: string): Promi
   return !!(await activeOf(c, accountId));
 }
 
-export async function raiseAlarm(s: OfficerSession, sentId: unknown, by: 'button' | 'volume'): Promise<Answer & { otherPhones: number }> {
+export async function raiseAlarm(s: OfficerSession, sentId: unknown, by: 'button' | 'volume'): Promise<Answer> {
   const me = s.officer.id, phoneId = phoneIdFrom(sentId);
-  const { revision, row, otherPhones } = await change(s.db, async (c) => {
+  const { revision, row } = await change(s.db, async (c) => {
     let row = await byPhoneId(c, me, phoneId) ?? await activeOf(c, me);
     const changed = !row;
     if (!row) {
       await c.query('insert into alarms (account_id, phone_id, raised_by) values ($1, $2, $3)', [me, phoneId, by]);
       row = (await byPhoneId(c, me, phoneId))!;
     }
-    const { rows } = await c.query<{ n: number }>(
-      `select count(*)::int as n from sessions s join readiness r on r.session_id = s.id
-        where s.role = 'officer' and s.ended_at is null and s.account_id <> $1 and r.heard_at > now() - make_interval(secs => $2)`, [me, QUIET_MS / 1000]);
-    return { changed, row, otherPhones: rows[0]!.n };
+    return { changed, row };
   });
-  return { revision, alarm: viewFor(row, me), otherPhones };
+  return { revision, alarm: viewFor(row, me) };
 }
 
 export async function acknowledge(s: OfficerSession, alarmId: string): Promise<Answer> {

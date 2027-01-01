@@ -11,7 +11,7 @@ Before you start:
 
 ## Part 1: one phone
 
-With nobody else signed on, a sent alarm says "No other phone is connected". That is right.
+With nobody else signed on, a sent alarm says "No other phone can sound your alarm". That is right.
 
 | # | Do this | Expect |
 |---|---|---|
@@ -28,6 +28,8 @@ With nobody else signed on, a sent alarm says "No other phone is connected". Tha
 | 11 | Settings, Test siren and vibration. Do it with the phone on silent too | 3 seconds, loud. Your alarm volume is as before |
 | 12 | Turn Do Not Disturb on with Alarms allowed, then with Alarms blocked | Allowed: Ready. Blocked: "Do Not Disturb can block alarms", and "Fix now" opens the right page |
 | 13 | Raise an alarm and close it from the administrator page | The phone says it was closed by an administrator. Records shows it with your reason |
+| 14 | Raise an alarm. Aeroplane mode on, cancel it, then hold the SOS button again. Turn aeroplane mode off | The button goes back to SOS after the cancel, then SENDING, then SENT. The first alarm is in Records and the second is active |
+| 15 | During "Test siren and vibration", press volume down 4 times quickly | No alarm is raised |
 
 ## Part 2: two phones
 
@@ -35,15 +37,17 @@ Needs a second S26 Ultra, signed on as a second invented officer. "A" raises, "B
 
 | # | Do this | Expect |
 |---|---|---|
-| 14 | B in use, in any app. A raises | B: siren, vibration and a flashing red banner within a second or two |
-| 15 | B: Acknowledge and respond | B goes quiet and opens the alarm. A: one strong pulse, a pop-up with B's name, and the button counts 1 |
-| 16 | B locked, screen off. A raises | B: the screen lights up with the red page |
-| 17 | B: acknowledge without unlocking | "You are responding" |
-| 18 | B in use. A raises. Press B's power button without acknowledging | The siren continues and the red page appears on the locked screen |
-| 19 | Leave B locked and still for an hour, not charging. A raises | The same as 16. Note how many seconds it took |
-| 20 | B on silent, and in Do Not Disturb with Alarms allowed. A raises | The siren still sounds |
-| 21 | A raises and B does not answer. A cancels | B goes quiet, and its volume is as before |
-| 22 | B in aeroplane mode. A raises. Turn it off on B | B sounds when it reconnects |
-| 23 | Both raise at the same time | Neither sounds while its own alarm is active. Each sounds for the other after cancelling its own |
+| 16 | B in use, in any app. A raises | B: siren, vibration and a flashing red banner within a second or two |
+| 17 | B: Acknowledge and respond | B goes quiet and opens the alarm. A: one strong pulse, a pop-up with B's name, and the button counts 1 |
+| 18 | B locked, screen off. A raises | B: the screen lights up with the red page |
+| 19 | B: acknowledge without unlocking | "You are responding" |
+| 20 | B in use. A raises. Press B's power button without acknowledging | The siren continues and the red page appears on the locked screen |
+| 21 | Leave B locked and still for an hour, not charging. A raises | The same as 18. Note how many seconds it took |
+| 22 | B on silent, and in Do Not Disturb with Alarms allowed. A raises | The siren still sounds |
+| 23 | A raises and B does not answer. A cancels | B goes quiet, and its volume is as before |
+| 24 | B in aeroplane mode. A raises. Turn it off on B | B sounds when it reconnects |
+| 25 | Both raise at the same time | Neither sounds while its own alarm is active. Each sees the other under "Your alarm", and "No other phone can sound your alarm". Each sounds for the other after cancelling its own |
+| 26 | Drag B's SOS button to the top of the screen. A raises | The button moves below the banner and can still be held |
+| 27 | B: keep pressing volume down while the siren sounds, also just after A cancels | B raises no alarm |
 
 Send back the numbers that did not match, and what you saw.

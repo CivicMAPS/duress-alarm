@@ -92,7 +92,7 @@ class AlerterTest {
 
     @Test
     fun `it sounds only for someone else's alarm that nobody here has answered`() {
-        val mine = Own.Active(alarm("m", "SMITH", "p"), 1)
+        val mine = Own.Active(alarm("m", "SMITH", "p"))
         fun sounds(vararg others: Alarm, own: Own? = null, telling: Set<String> = emptySet()) = shouldSound(DeskState(own, others.toList(), telling))
         assertFalse(sounds())
         assertTrue(sounds(alarm("b")))

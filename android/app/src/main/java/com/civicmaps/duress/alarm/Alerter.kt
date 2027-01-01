@@ -20,10 +20,10 @@ fun unanswered(state: DeskState): List<Alarm> =
 
 fun shouldSound(state: DeskState) = unanswered(state).isNotEmpty()
 
-/** Siren, vibration and a banner or full screen until every colleague's alarm is answered or over. Main thread only. */
-class Alerter(private val context: Context, private val desk: AlarmDesk) {
+/** Siren, vibration and a banner or full screen until every colleague's alarm is answered or over. Main thread only. [onBanner] is told how much of the top of the screen the banner covers. */
+class Alerter(private val context: Context, private val desk: AlarmDesk, onBanner: (Int) -> Unit = {}) {
     private val siren = Siren(context)
-    private val banner = AlarmBanner(context, Overlays(context)) {
+    private val banner = AlarmBanner(context, Overlays(context), onBanner) {
         desk.acknowledge(it.id)
         MainActivity.open(context, it.id)
     }
@@ -37,7 +37,11 @@ class Alerter(private val context: Context, private val desk: AlarmDesk) {
 
     init {
         siren.restoreVolume()
+        // One left by a crash. If its alarm is still active, it comes back with the siren.
+        Notices.cancel(context, Notices.ALARM)
     }
+
+    val sounding get() = siren.lately
 
     fun show(state: DeskState) {
         val before = waiting

@@ -1,5 +1,12 @@
 package com.civicmaps.duress.live
 
+import com.civicmaps.duress.alarm.shouldSound
+import com.civicmaps.duress.alarm.Place
+import com.civicmaps.duress.alarm.Outcome
+import com.civicmaps.duress.alarm.ButtonPlace
+import com.civicmaps.duress.alarm.BannerView
+import android.view.WindowManager
+import android.view.View
 import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowPowerManager
@@ -267,5 +274,88 @@ class LiveServiceTest {
             ShadowLooper.idleMainLooper()
             assertEquals(change, LiveService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
         }
+    }
+
+    @Test
+    fun `losing the session before a cancel was sent says the alarm may still be active`() {
+        start()
+        app.desk.received(AlarmNews(1, listOf(alarm("a", "SMITH", "p"))))
+        app.desk.cancel(Outcome.FalseAlarm)
+        app.store.clear(EndReason.Replaced)
+        ShadowLooper.idleMainLooper()
+        assertEquals("Your alarm may still be active", title(Notices.NOT_SENT))
+    }
+
+    @Test
+    fun `a colleague's siren starts with its vibration when your own alarm ends`() {
+        val vibrator = shadowOf(app.getSystemService(VibratorManager::class.java).defaultVibrator)
+        start()
+        for (outcome in listOf(Outcome.FalseAlarm, Outcome.ClosedByAdministrator)) {
+            app.desk.connected()
+            app.desk.received(AlarmNews(1, listOf(alarm("a", "SMITH", "p"), alarm("b"))))
+            ShadowLooper.idleMainLooper()
+            app.desk.received(AlarmNews(2, listOf(alarm("a", "SMITH", "p", ended = outcome), alarm("b"))))
+            ShadowLooper.idleMainLooper()
+            assertTrue(shouldSound(app.desk.state.value))
+            assertTrue("$outcome", vibrator.isVibrating)
+            assertEquals("the siren's, without end", 0, vibrator.repeat)
+        }
+    }
+
+    private fun press(service: LiveService, times: Int) = repeat(times) {
+        service.volumeKeys.onKey(-1)
+        service.volumeKeys.onKey(0)
+    }
+
+    private fun later(ms: Long) = ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+
+    @Test
+    fun `volume presses meant for a siren, or for a siren test, raise no alarm until 3 seconds after it stops`() {
+        val service = start().get()
+        LiveService.testSiren(app)
+        service.onStartCommand(generateSequence { shadowOf(app).nextStartedService }.last(), 0, 2)
+        press(service, 3)
+        assertNull("during a test", app.desk.state.value.own)
+        later(7_000)
+        app.desk.received(AlarmNews(1, listOf(alarm("b"))))
+        ShadowLooper.idleMainLooper()
+        press(service, 4)
+        app.desk.received(AlarmNews(2, emptyList()))
+        ShadowLooper.idleMainLooper()
+        press(service, 3)
+        later(2_500)
+        press(service, 3)
+        assertNull("just after it stopped", app.desk.state.value.own)
+        later(700)
+        press(service, 3)
+        assertNotNull("then they count again", app.desk.state.value.own)
+    }
+
+    @Test
+    fun `a notification left by a crash goes when its alarm is over`() {
+        Notices.channels(app)
+        Notices.alarm(app, alarm("b"), 0)
+        start()
+        assertNull(title(Notices.ALARM))
+    }
+
+    @Test
+    fun `the banner never covers the SOS button`() {
+        ShadowSettings.setCanDrawOverlays(true)
+        ButtonPlace(app).place = Place(0.5f, 0f)
+        start()
+        val button = overlays().first { it is SosView }.layoutParams as WindowManager.LayoutParams
+        assertEquals(0, button.y)
+        app.desk.received(AlarmNews(1, listOf(alarm("b"))))
+        ShadowLooper.idleMainLooper()
+        // What Android does once the banner is on screen.
+        val banner = overlays().first { it is BannerView }
+        banner.measure(View.MeasureSpec.makeMeasureSpec(1170, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        banner.layout(0, 0, banner.measuredWidth, banner.measuredHeight)
+        ShadowLooper.idleMainLooper()
+        assertTrue("${button.y} under ${banner.height}", banner.height > 0 && button.y >= banner.height)
+        app.desk.received(AlarmNews(2, emptyList()))
+        ShadowLooper.idleMainLooper()
+        assertEquals("back to its place", 0, button.y)
     }
 }

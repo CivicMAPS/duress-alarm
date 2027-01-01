@@ -35,17 +35,18 @@ enum class Outcome(val key: String) {
 @Serializable
 data class Responder(val lastName: String, val number: String, val at: String)
 
-/** [phoneId] is given only for this officer's own alarms. [endedBy] is a last name, or "administrator". */
+/** [phoneId] and [otherPhones], those that can sound it now, are given only for this officer's own alarms. [endedBy] is a last name, or "administrator". */
 @Serializable
 data class Alarm(
     val id: String, val lastName: String, val number: String, val raisedAt: String, val endedAt: String? = null, val outcome: Outcome? = null,
     val endedBy: String? = null, val phoneId: String? = null, val responding: Boolean = false, val responders: List<Responder> = emptyList(),
+    val otherPhones: Int? = null,
 ) {
     val active get() = endedAt == null
 }
 
 @Serializable
-data class Answer(val revision: Long, val alarm: Alarm, val otherPhones: Int? = null)
+data class Answer(val revision: Long, val alarm: Alarm)
 
 /** Every active alarm and those that ended lately, newest first. */
 @Serializable

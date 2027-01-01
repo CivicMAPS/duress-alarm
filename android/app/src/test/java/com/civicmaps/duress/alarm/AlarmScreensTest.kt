@@ -40,7 +40,7 @@ class AlarmScreensTest {
 
     @Test
     fun `C6 lists who is coming and when each answered`() {
-        page("C6", AlarmPage.Mine(Own.Active(alarm("m", "SMITH", "p", responders = listOf(jones, taylor)), 5)))
+        page("C6", AlarmPage.Mine(Own.Active(alarm("m", "SMITH", "p", responders = listOf(jones, taylor)))))
         shown("Raised 14:36:08")
         shown("JONES 3307")
         shown("Answered 14:36:20")
@@ -53,12 +53,26 @@ class AlarmScreensTest {
     @Test
     fun `C6 before anyone answers, and when nobody can`() {
         var others by mutableStateOf<Int?>(5)
-        compose.show("C6-none") { AlarmScreen(AlarmPage.Mine(Own.Active(alarm("m", "SMITH", "p"), others)), "4821", true, actions) }
+        compose.show("C6-none") { AlarmScreen(AlarmPage.Mine(Own.Active(alarm("m", "SMITH", "p", others = others))), "4821", true, actions) }
         shown("No one has responded yet")
-        absent("no other phone")
+        absent("no other phone can")
         others = 0
         compose.waitForIdle()
-        shown("No other phone is connected")
+        shown("No other phone can sound your alarm")
+    }
+
+    @Test
+    fun `C6 lists colleagues who also need help`() {
+        page("C6-others", AlarmPage.Mine(Own.Active(alarm("m", "SMITH", "p", others = 2)), listOf(alarm("b", "JONES"))))
+        shown("JONES 3307")
+        shown("Also needs help. Raised 14:36:08")
+    }
+
+    @Test
+    fun `an alarm that ended while this phone was away does not guess how`() {
+        page("D8-unknown", AlarmPage.Ended(alarm("m", "SMITH", "p").copy(endedAt = "")))
+        shown("It ended while this phone was not connected.")
+        absent("ended by")
     }
 
     @Test
@@ -74,6 +88,7 @@ class AlarmScreensTest {
     fun `an unconfirmed cancel says so`() {
         page("C6-cancelling", AlarmPage.Mine(Own.Cancelling("p", Outcome.FalseAlarm)))
         shown("Not cancelled yet")
+        shown("Hold the SOS button if you need help again.")
         shown("Still trying.")
         absent("Cancel alarm")
     }

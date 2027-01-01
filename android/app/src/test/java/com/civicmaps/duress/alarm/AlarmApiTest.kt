@@ -24,9 +24,9 @@ class AlarmApiTest {
 
     @Test
     fun `it sends the token and reads the answer, also one with something new in it`() {
-        reply(200, """{"revision":4,"otherPhones":2,"alarm":{"id":"a","lastName":"SMITH","number":"4821","raisedAt":"x","endedAt":"y","outcome":"something_new","endedBy":"SMITH","phoneId":"p","responding":false,"extra":1,"responders":[{"lastName":"JONES","number":"3307","at":"z"}]}}""")
+        reply(200, """{"revision":4,"alarm":{"id":"a","otherPhones":2,"lastName":"SMITH","number":"4821","raisedAt":"x","endedAt":"y","outcome":"something_new","endedBy":"SMITH","phoneId":"p","responding":false,"extra":1,"responders":[{"lastName":"JONES","number":"3307","at":"z"}]}}""")
         val answer = runBlocking { api.send("alarms", mapOf("phoneId" to "p")) }
-        assertEquals(Answer(4, Alarm("a", "SMITH", "4821", "x", "y", null, "SMITH", "p", false, listOf(Responder("JONES", "3307", "z"))), 2), answer)
+        assertEquals(Answer(4, Alarm("a", "SMITH", "4821", "x", "y", null, "SMITH", "p", false, listOf(Responder("JONES", "3307", "z")), 2)), answer)
         val request = server.takeRequest()
         assertEquals("/api/officer/alarms", request.url.encodedPath)
         assertEquals("Bearer t0ken", request.headers["Authorization"])

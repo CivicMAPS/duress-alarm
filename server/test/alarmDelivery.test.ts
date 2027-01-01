@@ -54,7 +54,7 @@ test('an alarm reaches phones on both servers, and answers come back', async () 
   const phoneId = randomUUID();
   const { status, body } = await smith.call('alarms', { phoneId, by: 'button' });
   expect(status).toBe(200);
-  expect(body).toMatchObject({ revision: expect.any(Number), otherPhones: expect.any(Number), alarm: { lastName: smith.name, phoneId, endedAt: null } });
+  expect(body).toMatchObject({ revision: expect.any(Number), alarm: { lastName: smith.name, phoneId, endedAt: null, otherPhones: expect.any(Number) } });
   await sees(jones, { id: body.alarm.id, phoneId: null, responding: false });
   await sees(smith, { id: body.alarm.id, phoneId });
 

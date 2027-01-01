@@ -22,7 +22,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | 6 Receiving: siren, banner and locked screen | Done |
 | 7 Alarm pages and cancelling | Done. Cancelling asks for the fingerprint or screen lock |
 | 3 Administrator's Alarms and Records pages | Done: 127 server tests, 17 page tests |
-| 8 Proof | `android/end-to-end.sh` passes with two phones, including a server restart and a server that is away. The phone test is `docs/testing/alarms.md`. Version 0.2.0. Left: independent review, then Codex on PR #9 |
+| 8 Proof | `android/end-to-end.sh` passes with two phones, including a server restart and a server that is away. The phone test is `docs/testing/alarms.md`. Version 0.2.0. The independent review found nothing critical, 8 important and 4 smaller things, all 12 fixed with tests. 217 app tests, 128 server tests. Left: Codex on PR #9 |
 
 ## Accounts and readiness progress
 
@@ -72,6 +72,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Traps
 
+- The siren and the officer's own pulses share one vibrator, and stopping either stops both. In `LiveService.alarms` the siren goes last.
+- On a locked phone with a colleague's siren sounding, neither trigger works: Android hides the SOS button and volume presses are taken as quietening. One tap on "Acknowledge and respond" and 3 seconds later volume down works again. The owner has been asked whether the red page needs its own button.
 - Since Android 15 an app cannot override Do Not Disturb. READY therefore needs "Alarms" allowed, both in the officer's own rules and in whatever is on right now.
 - Install 0.2.0 only after the test server has been deployed from the same `main`. With the older server every alarm stays "Not sent yet".
 - A phone's timers stop while it sleeps, but it still answers the server's pings. The server counts an answered ping as hearing from the phone, or every phone would show "Not heard from" overnight.

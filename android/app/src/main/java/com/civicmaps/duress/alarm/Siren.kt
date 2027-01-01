@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
@@ -18,8 +19,12 @@ class Siren(context: Context) {
     private val guard = VolumeGuard.of(context)
     private val vibrator = context.getSystemService(VibratorManager::class.java).defaultVibrator
     private var track: AudioTrack? = null
+    private var stoppedAt: Long? = null
     var sounding = false
         private set
+
+    /** True also just after it stops, while the officer may still be pressing volume down to quieten it. */
+    val lately get() = sounding || stoppedAt?.let { SystemClock.uptimeMillis() - it < 3_000 } ?: false
 
     fun start() {
         if (sounding) return
@@ -33,6 +38,7 @@ class Siren(context: Context) {
     fun stop() {
         if (!sounding) return
         sounding = false
+        stoppedAt = SystemClock.uptimeMillis()
         vibrator.cancel()
         attempt { track?.release() }
         track = null

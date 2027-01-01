@@ -46,6 +46,7 @@ class LiveService : Service() {
     private lateinit var raising: Raising
     private lateinit var alerter: Alerter
     internal val awakeForAlarm get() = alarming.isHeld
+    internal val volumeKeys get() = raising.keys
     private var listening = false
     private var checking: Job? = null
     private var network: Network? = null
@@ -77,7 +78,7 @@ class LiveService : Service() {
         alarming = lock("duress:alarm")
         awake = lock("duress:check")
         retrying = lock("duress:retry")
-        raising = Raising(this, app.desk) { MainActivity.open(this) }
+        raising = Raising(this, app.desk, siren = { alerter.sounding }) { MainActivity.open(this) }
         try {
             startForeground(Notices.RUNNING, Notices.running(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } catch (e: IllegalStateException) {
@@ -88,7 +89,7 @@ class LiveService : Service() {
         }
         listening = true
         // Only now: it puts back a volume left up by a crash, which Android 17 refuses without a foreground service.
-        alerter = Alerter(this, app.desk)
+        alerter = Alerter(this, app.desk, onBanner = raising::below)
         registerReceiver(
             silence,
             IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED).apply {
@@ -118,8 +119,9 @@ class LiveService : Service() {
         val unsent = state.own is Own.Sending || state.own is Own.Cancelling || state.telling.isNotEmpty()
         if (unsent || shouldSound(state)) alarming.acquire() else release(alarming)
         if (app.store.current.value == null) return
-        alerter.show(state)
+        // In this order: both use the vibrator, and the siren must have the last word.
         raising.show(state)
+        alerter.show(state)
         if (state.own != shown) Notices.own(this, state.own)
         shown = state.own
     }
@@ -174,7 +176,7 @@ class LiveService : Service() {
     private fun signedOff(news: Boolean) {
         alerter.stop()
         raising.stop()
-        if (app.desk.sessionEnded()) Notices.notSent(this)
+        Notices.lost(this, app.desk.sessionEnded())
         Recheck.cancel(this)
         memory(this).edit { clear() }
         Notices.cancel(this, Notices.PROBLEM)
