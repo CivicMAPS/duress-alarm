@@ -6,6 +6,8 @@ Checks: in `android/`, with `ANDROID_HOME` set, run `./gradlew testDrillDebugUni
 
 Open the newest "Android" run on GitHub and pick one under Artifacts: `duress-test` is a zip file with the app inside, `duress-test.apk` is the app itself.
 
+If the phone only says "App not installed", an older copy with another signature is still there. Uninstall it everywhere, also in Secure Folder. Samsung's Auto Blocker (Settings, Security and privacy) can stop the install too; turn it back on afterwards.
+
 ## The test key, once
 
 Without it every build is signed with a different key, so a new build cannot replace the old one on the phone. The owner does this; the key never goes into the repository or a chat.
