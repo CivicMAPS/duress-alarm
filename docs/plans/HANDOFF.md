@@ -6,7 +6,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 - Design approved by the owner on 31/12/2026: `docs/superpowers/specs/2026-12-31-duress-alarm-design.md`.
 - Screens: all 36 are drawn in `docs/design/index.html`, approved by the owner on 31/12/2026.
-- **Alarms: `docs/superpowers/plans/2027-01-01-alarms.md`, approved by the owner on 1/1/2027. Built on PR #9.** After the merge: the owner starts Deploy, then installs 0.2.0, then `docs/testing/alarms.md`. Next after that: location and maps.
+- **Alarms: `docs/superpowers/plans/2027-01-01-alarms.md`, approved by the owner on 1/1/2027. Built and merged (PR #9) on 1/1/2027.** The owner merged it without Codex this once, because Codex had reached its usage limit. The owner started Deploy the same day. Next for the owner: install 0.2.0, then `docs/testing/alarms.md`.
+- **Location and maps: `docs/superpowers/plans/2027-01-01-location-and-maps.md`, waiting for the owner's approval.** Part A (positions and distance) needs no map supplier. Part B (map and arrival times) waits for an answer on Google's terms.
 - Accounts and readiness (`docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`) is built, merged and running on the test server. See the table below.
 - Phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`. One short round is left.
 - PR #1 (trial, design, screens, plan) merged on 31/12/2026. PR #2 (accounts, administrator page, phone readiness) merged the same day. Work continues on the same branch name, `claude/fervent-faraday-xv0iqv`, in a new PR each time.
@@ -22,7 +23,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | 6 Receiving: siren, banner and locked screen | Done |
 | 7 Alarm pages and cancelling | Done. Cancelling asks for the fingerprint or screen lock |
 | 3 Administrator's Alarms and Records pages | Done: 127 server tests, 17 page tests |
-| 8 Proof | `android/end-to-end.sh` passes with two phones, including a server restart and a server that is away. The phone test is `docs/testing/alarms.md`. Version 0.2.0. The independent review found nothing critical, 8 important and 4 smaller things, all 12 fixed with tests. 217 app tests, 128 server tests. Left: Codex on PR #9 |
+| 8 Proof | `android/end-to-end.sh` passes with two phones, including a server restart and a server that is away. The phone test is `docs/testing/alarms.md`. Version 0.2.0. The independent review found nothing critical, 8 important and 4 smaller things, all 12 fixed with tests. 217 app tests, 128 server tests. Merged |
 
 ## Accounts and readiness progress
 
@@ -66,7 +67,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 ## Waiting on the owner
 
 - The rest of the phone test (`docs/testing/accounts-and-readiness.md`). Setup and sign-on passed on the owner's S26 Ultra on 1/1/2027, and the administrator page showed the phone as READY. Nothing reported yet on overnight, restart, lost signal or a second phone.
-- For location: a Google Maps key. For push alerts: a free Firebase project.
+- For location: approval of the plan, confirmation that policy allows location in the personal profile, and a written answer on whether Google's terms allow this use ("High Risk Activities"). Only then the Google keys. For push alerts: a free Firebase project.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.
 - One S26 Ultra for the trial, and later a second.
