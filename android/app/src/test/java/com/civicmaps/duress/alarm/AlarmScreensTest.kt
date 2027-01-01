@@ -164,6 +164,7 @@ class AlarmScreensTest {
         shown("30 S AGO")
         absent("may have moved")
         pass(18)
+        where = where.copy(mine = here.copy(at = where.now)) // This phone still knows where it is.
         compose.capture("D6")
         shown("Position is 48 s old")
         shown("JONES may have moved. Still trying to update.")
@@ -196,6 +197,18 @@ class AlarmScreensTest {
         shown("Finding the distance")
         shown("Within 48 m")
         compose.onNodeWithText("Open in Google Maps").assertIsDisplayed()
+    }
+
+    @Test
+    fun `no distance from where this phone was more than 30 seconds ago`() {
+        where = where.copy(places = officer(3), mine = here.copy(at = 69_000))
+        page("D4-own-old", answered)
+        shown("Finding the distance")
+        shown("3 S AGO")
+        absent("km")
+        where = where.copy(mine = here)
+        compose.waitForIdle()
+        shown("1.9 km away")
     }
 
     @Test

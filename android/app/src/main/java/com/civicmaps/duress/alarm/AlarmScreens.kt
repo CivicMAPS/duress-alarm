@@ -232,7 +232,7 @@ private fun WhereOfficerIs(alarm: Alarm, at: Fix?, answered: Boolean, where: Whe
     InfoCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                val far = where.mine?.let { distance(metres(it, at)) + if (old) " to last position" else " away" }
+                val far = where.mine?.takeUnless { where.old(it.at) }?.let { distance(metres(it, at)) + if (old) " to last position" else " away" }
                 val title = when {
                     !answered -> "Position found"
                     far != null -> far
