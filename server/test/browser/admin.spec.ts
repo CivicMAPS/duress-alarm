@@ -56,7 +56,7 @@ test('a phone appears as ready without reloading, and a problem is explained', a
   await accessible(page);
   await page.screenshot({ path: 'test-results/officers.png' });
   await row(page, 'TAYLOR').getByRole('link', { name: 'Manage' }).click();
-  await expect(page.getByText('Do Not Disturb access is off')).toBeVisible();
+  await expect(page.getByText('Do Not Disturb can block alarms')).toBeVisible();
   await expect(page.getByText('6 other checks passed')).toBeVisible();
   await accessible(page);
   await page.screenshot({ path: 'test-results/officer.png' });
@@ -217,4 +217,66 @@ test('another administrator can be given a new authenticator, but not yourself',
   await page.getByRole('dialog').getByRole('button', { name: 'Reset authenticator' }).click();
   await expect(page.getByText('SIGN-IN NOT SET UP')).toBeVisible();
   await accessible(page);
+});
+
+const link = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name });
+
+test('an alarm appears on every page without reloading, and can be closed with a reason', async ({ page, world }) => {
+  for (const [number, name] of [['4821', 'SMITH'], ['3307', 'JONES']] as const) { await world.addOfficer(number, name); await world.phone(number); }
+  await world.signIn(page);
+  await link(page, 'Settings').click();
+  await expect(link(page, 'Alarms')).toHaveText('Alarms');
+  const { alarm } = await world.officer('4821', 'alarms', { by: 'button' });
+  await expect(link(page, 'Alarms')).toHaveText('Alarms1', { timeout: 10_000 });
+  await link(page, 'Alarms').click();
+  await expect(page.getByText('SMITH 4821. Active for')).toBeVisible();
+  await expect(page.getByText('By SOS button')).toBeVisible();
+  await expect(page.getByText('No one responding')).toBeVisible();
+  await world.officer('3307', `alarms/${alarm.id}/acknowledge`);
+  await expect(page.getByText('1 responding')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/^JONES 3307 at \d\d:\d\d:\d\d$/)).toBeVisible();
+  await expect(page.getByText('Close it only when you have confirmed SMITH is safe. Everyone is told it was closed by an administrator.')).toBeVisible();
+  await expect(page.getByText('Do not write an address or location')).toBeVisible();
+  await accessible(page);
+  await page.screenshot({ path: 'test-results/alarm.png', fullPage: true });
+  await page.getByLabel('How was the officer confirmed safe?').fill('JONES is with the officer, by radio');
+  await page.getByRole('button', { name: 'Close alarm' }).click();
+  await expect(page.getByText('This alarm has ended')).toBeVisible();
+  await expect(link(page, 'Alarms')).toHaveText('Alarms');
+
+  await link(page, 'Records').click();
+  await expect(row(page, 'SMITH')).toContainText('Closed by administrator');
+  await expect(row(page, 'SMITH')).toContainText('A. Morgan');
+  await expect(row(page, 'SMITH')).toContainText('JONES is with the officer, by radio');
+  await accessible(page);
+  await page.screenshot({ path: 'test-results/records.png' });
+});
+
+test('an alarm the officer ends while the reason is being written says so', async ({ page, world }) => {
+  await world.addOfficer('4821', 'SMITH');
+  await world.phone('4821');
+  await world.officer('4821', 'alarms', { by: 'volume' });
+  await world.signIn(page);
+  await link(page, 'Alarms').click();
+  await page.getByLabel('How was the officer confirmed safe?').fill('Half a reas');
+  await world.officer('4821', 'alarms/cancel', { outcome: 'threat_resolved' });
+  await expect(page.getByText('This alarm has ended')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/Threat resolved. Ended by SMITH 4821 at/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close alarm' })).toHaveCount(0);
+  await link(page, 'Records').click();
+  await link(page, 'Alarms').click();
+  await expect(page.getByText('No active alarms')).toBeVisible();
+});
+
+test('records use the time zone of the client', async ({ page, world }) => {
+  const id = await world.addOfficer('4821', 'SMITH');
+  await world.client.pool.query(
+    `insert into alarms (account_id, phone_id, raised_by, raised_at, ended_at, outcome, ended_by)
+     values ($1, gen_random_uuid(), 'button', '2026-12-31T04:36:08Z', '2026-12-31T04:49:31Z', 'threat_resolved', $1)`, [id]);
+  await world.signIn(page);
+  await link(page, 'Records').click();
+  await expect(row(page, 'SMITH')).toContainText('31/12/2026 14:36:08');
+  await expect(row(page, 'SMITH')).toContainText('14:49:31');
+  await expect(row(page, 'SMITH')).toContainText('Threat resolved');
+  await expect(page.getByText('1 to 1 of 1')).toBeVisible();
 });

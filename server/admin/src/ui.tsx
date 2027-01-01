@@ -1,6 +1,6 @@
 import { Check, CircleAlert, CircleCheck, Info, Lock, LogOut, TriangleAlert, WifiOff, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
-import { ApiError, serverNow, type Status } from './api.ts';
+import { ApiError, serverNow, type Outcome, type Status } from './api.ts';
 
 type Tone = 'ok' | 'warn' | 'idle' | 'wait' | 'emer';
 
@@ -20,9 +20,10 @@ export const StatusPill = ({ status, count }: { status: Status; count?: number }
 
 const SETUP: Record<string, string> = {
   overlay: 'Appear on top', notifications: 'Notifications', fullScreen: 'Full screen alarms', location: 'Location', exactAlarm: 'Alarms and reminders',
-  doNotDisturb: 'Do Not Disturb access', battery: 'Unrestricted battery use', installUpdates: 'Installing updates',
+  battery: 'Unrestricted battery use', installUpdates: 'Installing updates',
 };
-export const problemText = (key: string) => (key === 'appVersion' ? 'App is too old' : `${SETUP[key] ?? key} is off`);
+export const problemText = (key: string) =>
+  (key === 'appVersion' ? 'App is too old' : key === 'doNotDisturb' ? 'Do Not Disturb can block alarms' : `${SETUP[key] ?? key} is off`);
 
 export function Note({ tone, children }: { tone: Tone; children: ReactNode }) {
   const Icon = tone === 'warn' ? TriangleAlert : tone === 'emer' ? CircleAlert : Info;
@@ -97,13 +98,34 @@ export function TemporaryPassword({ password, name }: { password: string; name: 
 const parts = (ms: number, zone: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-AU', { timeZone: zone, hourCycle: 'h23', ...o }).format(ms);
 export const clock = (ms: number, zone: string) => parts(ms, zone, { hour: '2-digit', minute: '2-digit' });
 
+const SECONDS = { hour: '2-digit', minute: '2-digit', second: '2-digit' } as const;
+const DATE = { day: '2-digit', month: '2-digit', year: 'numeric' } as const;
+export const time = (at: string, zone: string) => parts(Date.parse(at), zone, SECONDS);
+export const when = (at: string, zone: string) => `${parts(Date.parse(at), zone, DATE)} ${time(at, zone)}`;
+
+export const OUTCOME: Record<Outcome, string> = {
+  threat_resolved: 'Threat resolved', false_alarm: 'False alarm', activated_in_error: 'Activated in error', closed_by_administrator: 'Closed by administrator',
+};
+
+/** `shown` is the page on screen, which can still be the one before `page`. */
+export function Pager({ page, shown, rows, total, go }: { page: number; shown: number; rows: number; total: number; go: (page: number) => void }) {
+  const first = (shown - 1) * 25 + 1;
+  return (
+    <div className="bar">
+      <span className="muted g" role="status">{first} to {first + rows - 1} of {total}</span>
+      <button className="btn alt" disabled={page === 1} onClick={() => go(page - 1)}>Previous</button>
+      <button className="btn alt" disabled={page * 25 >= total} onClick={() => go(page + 1)}>Next</button>
+    </div>
+  );
+}
+
 /** Recent times count up. Older ones are dates in the client's own time zone. */
 export function heard(at: string | null, zone: string, now = serverNow()): string {
   if (!at) return 'Never';
   const ms = Date.parse(at), seconds = Math.max(0, Math.round((now - ms) / 1000));
   if (seconds < 60) return `${seconds} s ago`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
-  return `${parts(ms, zone, { day: '2-digit', month: '2-digit', year: 'numeric' })} ${clock(ms, zone)}`;
+  return `${parts(ms, zone, DATE)} ${clock(ms, zone)}`;
 }
 
 const MESSAGES: Record<string, string> = {
@@ -116,6 +138,7 @@ const MESSAGES: Record<string, string> = {
   under_review: 'Your service is under review, so new accounts cannot be added. Everything else still works, including alarms.',
   email_taken: 'That email is already used, perhaps by a disabled account.',
   bad_request: 'Something entered here is not valid. Check each box and try again.',
+  already_ended: 'This alarm has already ended.',
   not_found: 'That account was not found.',
   no_connection: 'The server cannot be reached. Check your connection and try again.',
 };

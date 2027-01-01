@@ -19,6 +19,8 @@ export interface World {
   addOfficer(number: string, lastName: string): Promise<string>;
   /** A phone that signs on and reports its settings. */
   phone(number: string, off?: string[]): Promise<WebSocket>;
+  /** What a signed-on phone asks the server, such as `alarms`. */
+  officer(number: string, path: string, body?: object): Promise<{ alarm: { id: string } }>;
   /** Open the page already signed in. */
   signIn(page: Page): Promise<void>;
   stop(): Promise<void>;
@@ -41,6 +43,7 @@ export const test = base.extend<{ world: World }>({
     config.publicUrl = url;
     const hash = await hashPassword(PASSWORD);
     const sockets: WebSocket[] = [];
+    const tokens = new Map<string, string>();
     let running = true;
     const stop = async () => { if (running) { running = false; await app.close(); } };
     const insert = async (role: string, lastName: string, display: string | null, number: string | null, email: string, temporary: boolean) =>
@@ -57,6 +60,7 @@ export const test = base.extend<{ world: World }>({
           body: JSON.stringify({ code: 'EXAMPLE', login: number, password: PASSWORD, appVersion: '1.0.0' }),
         });
         const { token } = await r.json() as { token: string };
+        tokens.set(number, token);
         const ws = new WebSocket(`${url.replace('http', 'ws')}/api/officer/live`, { headers: { authorization: `Bearer ${token}` } });
         sockets.push(ws);
         await new Promise<void>((heard) => {
@@ -64,6 +68,13 @@ export const test = base.extend<{ world: World }>({
           ws.on('open', () => ws.send(JSON.stringify({ type: 'readiness', appVersion: '1.0.0', setup: Object.fromEntries(SETUP_KEYS.map((k) => [k, !off.includes(k)])) })));
         });
         return ws;
+      },
+      async officer(number, path, body = {}) {
+        const r = await fetch(`${url}/api/officer/${path}`, {
+          method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tokens.get(number)}` }, body: JSON.stringify(body),
+        });
+        if (!r.ok) throw new Error(`${path} ${r.status}`);
+        return await r.json() as { alarm: { id: string } };
       },
       async signIn(page) {
         const email = `morgan${randomBytes(3).toString('hex')}@example.gov.au`;

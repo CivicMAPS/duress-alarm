@@ -17,7 +17,12 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 |---|---|
 | 1 Server rules | Done, 14 tests |
 | 2 Requests, and telling every phone | Done: 123 server tests. 100 phones told within 30 ms, also while a whole shift signs on |
-| 4 Alarm state on the phone | Next |
+| 4 Alarm state on the phone | Done. The phone repeats an alarm until the server answers, also after a restart |
+| 5 Raising: SOS button and volume down | Done |
+| 6 Receiving: siren, banner and locked screen | Done |
+| 7 Alarm pages and cancelling | Done. Cancelling asks for the fingerprint or screen lock |
+| 3 Administrator's Alarms and Records pages | Done: 127 server tests, 17 page tests |
+| 8 Proof, phone test guide, review, version 0.2.0 | Next |
 
 ## Accounts and readiness progress
 

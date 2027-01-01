@@ -12,6 +12,7 @@ import { Live } from './live.ts';
 import { Limits } from './limits.ts';
 import { Refusal } from './refusal.ts';
 import { adminAccountRoutes } from './routes/adminAccounts.ts';
+import { adminAlarmRoutes } from './routes/adminAlarms.ts';
 import { adminSessionRoutes } from './routes/adminSession.ts';
 import { adminPhoneRoutes } from './routes/adminPhones.ts';
 import { liveRoute } from './routes/live.ts';
@@ -97,6 +98,7 @@ export async function buildApp(db: Database, config: Config): Promise<FastifyIns
     });
     adminAccountRoutes(admin);
     adminPhoneRoutes(admin);
+    adminAlarmRoutes(admin);
   });
   // Built by `npm run build`. The server's own tests run without it.
   if (existsSync(PAGE)) {

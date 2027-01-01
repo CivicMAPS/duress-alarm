@@ -1,9 +1,11 @@
-import { Settings as Gear, Users } from 'lucide-react';
+import { FileText, Settings as Gear, Siren, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { api, type Me } from './api.ts';
+import { api, useLive, type Alarm, type Me } from './api.ts';
 import { AddAccount } from './AddAccount.tsx';
 import { AdministratorPage, OfficerPage } from './Account.tsx';
+import { Alarms } from './Alarms.tsx';
 import { Officers } from './Officers.tsx';
+import { Records } from './Records.tsx';
 import { SettingsPage } from './Settings.tsx';
 import { ErrorNote, message } from './ui.tsx';
 
@@ -21,9 +23,14 @@ function useRoute(): string[] {
 export function Shell({ me, signedOut }: { me: Me; signedOut: () => void }) {
   const [area, id] = useRoute();
   const [error, setError] = useState('');
-  const officers = area !== 'settings' && area !== 'administrators';
+  const on = area === 'administrators' ? 'settings' : ['alarms', 'records', 'settings'].includes(area!) ? area : 'officers';
+  // Read on every page, so that the menu always shows an alarm.
+  const alarms = useLive<{ alarms: Alarm[] }>('alarms');
+  const active = alarms.data?.alarms.filter((a) => !a.endedAt).length ?? 0;
   const zone = me.timeZone;
-  const page = area === 'settings' ? <SettingsPage me={me} />
+  const page = area === 'alarms' ? <Alarms live={alarms} zone={zone} />
+    : area === 'records' ? <Records zone={zone} />
+    : area === 'settings' ? <SettingsPage me={me} />
     : area === 'administrators' && id === 'new' ? <AddAccount key="administrator" role="administrator" me={me} />
     : area === 'administrators' && id ? <AdministratorPage key={id} id={id} me={me} />
     : area === 'officers' && id === 'new' ? <AddAccount key="officer" role="officer" me={me} />
@@ -43,8 +50,9 @@ export function Shell({ me, signedOut }: { me: Me; signedOut: () => void }) {
         <div className="brand">Civic<em>MAPS</em></div>
         <div className="product">Duress Alarm</div>
         <nav aria-label="Main">
-          <a href="#/officers" aria-current={officers ? 'page' : undefined}><Users size={20} aria-hidden />Officers</a>
-          <a href="#/settings" aria-current={officers ? undefined : 'page'}><Gear size={20} aria-hidden />Settings</a>
+          {([['alarms', Siren, 'Alarms'], ['officers', Users, 'Officers'], ['records', FileText, 'Records'], ['settings', Gear, 'Settings']] as const).map(([area, Icon, name]) => (
+            <a key={area} href={`#/${area}`} aria-current={on === area ? 'page' : undefined}><Icon size={20} aria-hidden />{name}{area === 'alarms' && active ? <span className="count">{active}</span> : null}</a>
+          ))}
         </nav>
         <div className="who"><b>{me.clientName.toUpperCase()}</b>{me.name}, administrator<button onClick={signOut}>Sign out</button></div>
       </header>

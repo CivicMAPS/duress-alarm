@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLive, type Administrator, type PhoneList, type PhoneRow, type Settings, type Status } from './api.ts';
-import { ErrorNote, Field, heard, message, Note, problemText, Stale, StatusPill } from './ui.tsx';
+import { ErrorNote, Field, heard, message, Note, Pager, problemText, Stale, StatusPill } from './ui.tsx';
 import { ApiError } from './api.ts';
 
 function phoneText(p: PhoneRow): string {
@@ -11,8 +11,6 @@ function phoneText(p: PhoneRow): string {
   if (p.status === 'disabled') return 'Cannot sign on';
   return problemText(p.problems[0] ?? '') + (p.problems.length > 1 ? `, and ${p.problems.length - 1} more` : '');
 }
-
-const SIZE = 25;
 
 export function Officers({ zone }: { zone: string }) {
   const [typed, setTyped] = useState('');
@@ -25,7 +23,6 @@ export function Officers({ zone }: { zone: string }) {
   const list = live.data;
   // The list on screen can still be the one before the latest search or page.
   const shown = new URLSearchParams(live.shown?.split('?')[1]);
-  const first = (Number(shown.get('page')) - 1) * SIZE + 1;
   return (
     <>
       <div className="bar"><h1 className="g">Officers</h1><a className="btn" href="#/officers/new"><Plus size={22} aria-hidden />Add officer</a></div>
@@ -51,13 +48,8 @@ export function Officers({ zone }: { zone: string }) {
               ))}
             </tbody>
           </table>
-          {list.rows.length === 0 ? <p>{shown.get('search') ? 'No officers match.' : 'No officers yet. Add the first one.'}</p> : (
-            <div className="bar">
-              <span className="muted g" role="status">{first} to {first + list.rows.length - 1} of {list.total}</span>
-              <button className="btn alt" disabled={query.page === 1} onClick={() => setQuery({ ...query, page: query.page - 1 })}>Previous</button>
-              <button className="btn alt" disabled={query.page * SIZE >= list.total} onClick={() => setQuery({ ...query, page: query.page + 1 })}>Next</button>
-            </div>
-          )}
+          {list.rows.length === 0 ? <p>{shown.get('search') ? 'No officers match.' : 'No officers yet. Add the first one.'}</p>
+            : <Pager page={query.page} shown={Number(shown.get('page'))} rows={list.rows.length} total={list.total} go={(page) => setQuery({ ...query, page })} />}
         </>
       ) : null}
     </>
