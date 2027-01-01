@@ -8,6 +8,8 @@ import com.civicmaps.duress.alarm.HttpAlarmApi
 import com.civicmaps.duress.live.LiveClient
 import com.civicmaps.duress.live.Notices
 import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.Places
+import com.civicmaps.duress.location.withoutEnded
 import com.civicmaps.duress.session.Api
 import com.civicmaps.duress.session.SessionStore
 import com.civicmaps.duress.session.SignOffJob
@@ -29,15 +31,23 @@ open class DuressApp : Application() {
     val api by lazy { Api(server, http, BuildConfig.VERSION_NAME) }
     val store by lazy { SessionStore(File(noBackupFilesDir, "session")) }
     val live by lazy {
-        LiveClient(store, server, http, BuildConfig.VERSION_NAME, { SetupChecks.read(this) }, clock = SystemClock::elapsedRealtime, onAlarms = { news ->
-            if (news == null) desk.connected() else desk.received(news)
-        })
+        LiveClient(
+            store, server, http, BuildConfig.VERSION_NAME, { SetupChecks.read(this) }, clock = SystemClock::elapsedRealtime,
+            onAlarms = { news -> if (news == null) desk.connected() else desk.received(news) }, onPositions = ::placed,
+        )
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val desk by lazy { AlarmDesk(File(noBackupFilesDir, "alarm"), HttpAlarmApi(server, http) { store.current.value?.token }, scope) }
 
     /** Where this phone is, while it is sharing that. Never kept in a file. */
     val mine = MutableStateFlow<Fix?>(null)
+
+    /** Where the server says everyone is, by alarm. Never kept in a file. */
+    val places = MutableStateFlow(emptyMap<String, Places>())
+
+    fun placed(news: Map<String, Places>) {
+        places.value = news.withoutEnded(desk.state.value)
+    }
 
     override fun onCreate() {
         super.onCreate()

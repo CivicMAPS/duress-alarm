@@ -2,6 +2,7 @@ package com.civicmaps.duress.live
 
 import com.civicmaps.duress.alarm.AlarmNews
 import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.Places
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.Session
 import com.civicmaps.duress.session.SessionStore
@@ -169,6 +170,18 @@ class LiveClientTest {
             send("""{"type":"alarms","revision":8,"alarms":[]}""")
         }
         assertEquals(listOf("connected", "7 JONES", "8 "), List(3) { events.next() })
+    }
+
+    @Test
+    fun `positions are passed on with this phone's time, and a strange one is skipped`() {
+        val got = LinkedBlockingQueue<Map<String, Places>>()
+        client = LiveClient(store, server.url("/"), OkHttpClient(), "0.1.0", { setup }, { 20_000 }, onPositions = got::put)
+        accept()
+        scope.launch { client.run() }
+        val socket = sockets.poll(5, TimeUnit.SECONDS)!!
+        socket.send("""{"type":"positions","alarms":"what"}""")
+        socket.send("""{"type":"positions","alarms":[{"id":"a","officer":{"lat":0.01,"lon":0,"accuracy":8,"age":4500}}]}""")
+        assertEquals(mapOf("a" to Places(Fix(0.01, 0.0, 8f, 15_500))), got.poll(5, TimeUnit.SECONDS))
     }
 
     @Test

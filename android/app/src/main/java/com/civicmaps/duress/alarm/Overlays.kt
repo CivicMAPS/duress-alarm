@@ -64,11 +64,13 @@ fun rounded(colour: Int, radius: Float) = GradientDrawable().apply {
 class Popup(private val context: Context, private val overlays: Overlays, private val onTap: () -> Unit) {
     private val handler = Handler(Looper.getMainLooper())
     private var view: View? = null
+    private var body: TextView? = null
 
     /** Stays until [hide] unless [forMs] is given. */
-    fun show(@DrawableRes icon: Int, title: String, body: String, forMs: Long? = null) {
+    fun show(@DrawableRes icon: Int, title: String, words: String, forMs: Long? = null) {
         hide()
         val ink = Tokens.Neutral900.toArgb()
+        val second = text(words, 400, ink)
         val card = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = rounded(Tokens.Surface.toArgb(), context.px(8).toFloat())
@@ -81,7 +83,7 @@ class Popup(private val context: Context, private val overlays: Overlays, privat
                     orientation = LinearLayout.VERTICAL
                     setPadding(context.px(12), 0, 0, 0)
                     addView(text(title, 700, ink))
-                    addView(text(body, 400, ink))
+                    addView(second)
                 },
             )
             setOnClickListener {
@@ -96,13 +98,20 @@ class Popup(private val context: Context, private val overlays: Overlays, privat
         }
         if (!overlays.add(card, place)) return
         view = card
+        body = second
         if (forMs != null) handler.postDelayed(::hide, forMs)
+    }
+
+    /** Changes the second line, if it is showing. It still goes away when it would have. */
+    fun say(words: String) {
+        body?.text = words
     }
 
     fun hide() {
         handler.removeCallbacksAndMessages(null)
         view?.let(overlays::remove)
         view = null
+        body = null
     }
 
     private fun text(words: String, weight: Int, colour: Int) = TextView(context).apply {

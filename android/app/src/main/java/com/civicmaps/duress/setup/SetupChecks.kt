@@ -32,7 +32,7 @@ object SetupChecks {
 
     fun read(context: Context): Map<SetupItem, Boolean> = SetupItem.entries.associateWith { isOn(context, it) }
 
-    private fun isOn(context: Context, item: SetupItem): Boolean {
+    fun isOn(context: Context, item: SetupItem): Boolean {
         val notifications = context.getSystemService(NotificationManager::class.java)
         return when (item) {
             SetupItem.Overlay -> Settings.canDrawOverlays(context)

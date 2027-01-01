@@ -11,6 +11,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.civicmaps.duress.capture
+import com.civicmaps.duress.location.Coming
+import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.Places
 import com.civicmaps.duress.show
 import java.util.TimeZone
 import org.junit.Assert.assertEquals
@@ -30,11 +33,22 @@ class AlarmScreensTest {
     private val taylor = Responder("TAYLOR", "5190", "2027-01-01T04:36:50Z")
     private val actions = AlarmActions(
         acknowledge = { did += "ack $it" }, open = { did += "open $it" }, cancelling = { did += "cancelling" }, cancel = { did += it.key }, back = { did += "back" },
+        directions = { did += "directions ${it.lat}" }, allowLocation = { did += "allow" },
     )
 
     @Before fun zone() = TimeZone.setDefault(TimeZone.getTimeZone("Australia/Brisbane"))
 
-    private fun page(name: String, page: AlarmPage, lock: Boolean = true) = compose.show(name) { AlarmScreen(page, "4821", lock, actions) }
+    private fun page(name: String, page: AlarmPage, lock: Boolean = true) = compose.show(name) { AlarmScreen(page, "4821", lock, actions, where) }
+
+    /** What the phone knows of positions, all in the open ocean. Now is 100 seconds. */
+    private var where by mutableStateOf(Where(now = 100_000))
+    private val here = Fix(0.0, 0.0717, 8f, 99_000)
+    private fun officer(secondsAgo: Int, lat: Double = 0.0172) = mapOf("b" to Places(Fix(lat, 0.0717, 48f, 100_000L - secondsAgo * 1000)))
+    private fun pass(seconds: Int) {
+        where = where.copy(now = where.now + seconds * 1000)
+        compose.waitForIdle()
+    }
+    private val answered = AlarmPage.One(alarm("b", "JONES", responding = true, responders = listOf(Responder("SMITH", "4821", "2027-01-01T04:36:20Z"))), false)
     private fun shown(text: String) = compose.onNodeWithText(text, substring = true).assertExists()
     private fun absent(text: String) = assertEquals(text, 0, compose.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().size)
 
@@ -45,7 +59,6 @@ class AlarmScreensTest {
         shown("JONES 3307")
         shown("Answered 14:36:20")
         shown("TAYLOR 5190")
-        shown("Say where you are by radio.")
         compose.onNodeWithText("Cancel alarm").performClick()
         assertEquals(listOf("cancelling"), did)
     }
@@ -53,7 +66,7 @@ class AlarmScreensTest {
     @Test
     fun `C6 before anyone answers, and when nobody can`() {
         var others by mutableStateOf<Int?>(5)
-        compose.show("C6-none") { AlarmScreen(AlarmPage.Mine(Own.Active(alarm("m", "SMITH", "p", others = others))), "4821", true, actions) }
+        compose.show("C6-none") { AlarmScreen(AlarmPage.Mine(Own.Active(alarm("m", "SMITH", "p", others = others))), "4821", true, actions, where) }
         shown("No one has responded yet")
         absent("no other phone can")
         others = 0
@@ -113,15 +126,121 @@ class AlarmScreensTest {
     }
 
     @Test
-    fun `D3 shows who and when, and no map, distance or arrival time`() {
+    fun `D3 shows who and when, and no distance or arrival time`() {
+        where = where.copy(places = officer(8), mine = here)
         page("D3", AlarmPage.One(alarm("b", "JONES", responders = listOf(taylor)), telling = false))
         shown("JONES 3307 needs help")
         shown("Raised 14:36:08")
         shown("TAYLOR 5190")
-        shown("Location is not built yet in this copy. Ask for it by radio.")
-        for (word in listOf("map", "km", "min")) absent(word)
+        shown("Position found")
+        shown("8 S AGO")
+        shown("Within 48 m")
+        for (word in listOf("map", "km", "away", "1 min")) absent(word)
         compose.onNodeWithText("Acknowledge and respond").performClick()
         assertEquals(listOf("ack b"), did)
+    }
+
+    @Test
+    fun `D4 shows how far away, how exact and how old, and opens directions`() {
+        where = where.copy(places = officer(3), mine = here)
+        page("D4-distance", answered)
+        shown("1.9 km away")
+        shown("In a straight line")
+        shown("Within 48 m")
+        shown("3 S AGO")
+        absent("locating")
+        compose.onNodeWithText("Open in Google Maps").performClick()
+        assertEquals(listOf("directions 0.0172"), did)
+        where = where.copy(directions = false)
+        compose.waitForIdle()
+        absent("Google Maps")
+    }
+
+    @Test
+    fun `D6 the age keeps counting without news, and turns into a warning after 30 seconds`() {
+        where = where.copy(places = officer(3), mine = here)
+        page("D4-age", answered)
+        pass(27)
+        shown("30 S AGO")
+        absent("may have moved")
+        pass(18)
+        compose.capture("D6")
+        shown("Position is 48 s old")
+        shown("JONES may have moved. Still trying to update.")
+        shown("1.9 km to last position")
+        absent("s ago")
+        pass(60)
+        shown("Position is 1 min old")
+    }
+
+    @Test
+    fun `without a position it says so, and after 30 seconds to ask by radio`() {
+        where = where.copy(mine = here)
+        page("D4-locating", answered)
+        shown("Locating JONES")
+        absent("radio")
+        absent("Google Maps")
+        pass(31)
+        compose.capture("D4-no-position")
+        shown("No position yet. Ask by radio.")
+        absent("Locating")
+        where = where.copy(places = officer(0), now = 131_000)
+        compose.waitForIdle()
+        absent("No position")
+    }
+
+    @Test
+    fun `a responder whose own position is not known yet still sees the officer's`() {
+        where = where.copy(places = officer(3))
+        page("D4-no-own", answered)
+        shown("Finding the distance")
+        shown("Within 48 m")
+        compose.onNodeWithText("Open in Google Maps").assertIsDisplayed()
+    }
+
+    @Test
+    fun `C6 shows how far away each responder is and what colleagues see of you`() {
+        val own = Own.Active(alarm("m", "SMITH", "p", responders = listOf(jones, taylor)))
+        where = where.copy(places = mapOf("m" to Places(Fix(0.01, 0.0717, 12f, 98_000), mapOf("3307" to Coming(1_900, 96_000)))), mine = here)
+        page("C6-distance", AlarmPage.Mine(own))
+        shown("1.9 km, 4 s ago")
+        shown("Answered 14:36:50")
+        assertEquals(2, compose.onAllNodesWithText("RESPONDING").fetchSemanticsNodes().size)
+        shown("Colleagues can see where you are")
+        shown("Within 12 m, 2 s ago.")
+        pass(40)
+        shown("1.9 km, 44 s ago")
+        shown("Your position is 42 s old")
+        shown("Say where you are by radio.")
+        absent("can see where you are")
+    }
+
+    @Test
+    fun `C6 before colleagues have a position`() {
+        page("C6-locating", AlarmPage.Mine(Own.Active(alarm("m", "SMITH", "p", others = 2))))
+        shown("Finding your position")
+        absent("can see where")
+        pass(31)
+        shown("Colleagues cannot see where you are yet")
+        shown("Say where you are by radio.")
+    }
+
+    @Test
+    fun `location switched off is said at once, with a way to fix it`() {
+        where = where.copy(allowed = false)
+        var page: AlarmPage by mutableStateOf(AlarmPage.Mine(Own.Sending("p")))
+        compose.show("C6-location-off") { AlarmScreen(page, "4821", true, actions, where) }
+        for (next in listOf(AlarmPage.Mine(Own.Active(alarm("m", "SMITH", "p"))), answered)) {
+            shown("Location is off")
+            shown("Colleagues cannot see where you are.")
+            page = next
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("Fix now").performClick()
+        assertEquals(listOf("allow"), did)
+        page = AlarmPage.One(alarm("b", "JONES"), false)
+        compose.waitForIdle()
+        absent("Location is off")
     }
 
     @Test
@@ -135,7 +254,7 @@ class AlarmScreensTest {
     @Test
     fun `D4 and D5, responding, and a quiet word when someone else does too`() {
         var alarm by mutableStateOf(alarm("b", "JONES", responding = true, responders = listOf(Responder("SMITH", "4821", "2027-01-01T04:36:20Z"))))
-        compose.show("D4") { AlarmScreen(AlarmPage.One(alarm, false), "4821", true, actions) }
+        compose.show("D4") { AlarmScreen(AlarmPage.One(alarm, false), "4821", true, actions, where) }
         shown("You are responding")
         shown("1 responding: you")
         absent("also responding")
@@ -159,9 +278,10 @@ class AlarmScreensTest {
     @Test
     fun `D8 says who ended it and why`() {
         var ended by mutableStateOf(alarm("b", "JONES", ended = Outcome.ThreatResolved))
-        compose.show("D8") { AlarmScreen(AlarmPage.Ended(ended), "4821", true, actions) }
+        compose.show("D8") { AlarmScreen(AlarmPage.Ended(ended), "4821", true, actions, where) }
         shown("Threat resolved")
         shown("Ended by JONES at 14:49:31")
+        shown("All locations from this alarm have been deleted.")
         ended = ended.copy(outcome = Outcome.ClosedByAdministrator, endedBy = "administrator")
         compose.waitForIdle()
         shown("Ended by an administrator at 14:49:31")

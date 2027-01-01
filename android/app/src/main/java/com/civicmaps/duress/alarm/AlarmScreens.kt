@@ -27,6 +27,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.civicmaps.duress.R
+import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.OLD_MS
+import com.civicmaps.duress.location.Places
+import com.civicmaps.duress.location.age
+import com.civicmaps.duress.location.distance
+import com.civicmaps.duress.location.metres
 import com.civicmaps.duress.ui.AppHeader
 import com.civicmaps.duress.ui.Body
 import com.civicmaps.duress.ui.Civic
@@ -42,45 +48,65 @@ import com.civicmaps.duress.ui.SettingRow
 import com.civicmaps.duress.ui.StatusBadge
 import com.civicmaps.duress.ui.StatusKind
 import com.civicmaps.duress.ui.Tokens
+import kotlin.math.ceil
 import kotlinx.coroutines.delay
 
 class AlarmActions(
     val acknowledge: (String) -> Unit, val open: (String) -> Unit, val cancelling: () -> Unit, val cancel: (Outcome) -> Unit, val back: () -> Unit,
+    val directions: (Fix) -> Unit, val allowLocation: () -> Unit,
 )
 
-private const val NO_LOCATION = "Location is not built yet in this copy."
+/**
+ * What this phone knows about positions [now]. [mine] is its own, [allowed] is false when it may not read that,
+ * and [directions] is false without a map app.
+ */
+data class Where(val now: Long, val places: Map<String, Places> = emptyMap(), val mine: Fix? = null, val allowed: Boolean = true, val directions: Boolean = true) {
+    fun old(at: Long) = now - at > OLD_MS
+    fun ago(at: Long) = "${age(now - at)} ago"
+}
+
 private val Alarm.who get() = "$lastName $number"
 private val Responder.who get() = "$lastName $number"
 
 /** [me] is this officer's number. */
 @Composable
-fun AlarmScreen(page: AlarmPage, me: String, screenLock: Boolean, actions: AlarmActions) = when (page) {
-    is AlarmPage.Mine -> MyAlarm(page.own, page.others, actions)
+fun AlarmScreen(page: AlarmPage, me: String, screenLock: Boolean, actions: AlarmActions, where: Where) = when (page) {
+    is AlarmPage.Mine -> MyAlarm(page.own, page.others, actions, where)
     AlarmPage.Cancel -> CancelScreen(screenLock, actions)
-    is AlarmPage.One -> OneAlarm(page.alarm, page.telling, me, actions)
+    is AlarmPage.One -> OneAlarm(page.alarm, page.telling, me, actions, where)
     is AlarmPage.Several -> SeveralAlarms(page, actions)
     is AlarmPage.Ended -> EndedAlarm(page.alarm, actions)
 }
 
 /** C6. Nothing red, as others may see this screen. */
 @Composable
-private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions) = Screen {
+private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions, where: Where) = Screen {
     val active = own as? Own.Active
     AppHeader("Your alarm", active?.let { "Raised ${clock(it.alarm.raisedAt, seconds = true)}" })
     Body(end = { if (own !is Own.Cancelling) SecondaryButton("Cancel alarm", actions.cancelling) }) {
         when (own) {
-            is Own.Sending -> Notice(StatusKind.Warning, "Not sent yet", "Still trying. Use your radio if you can.")
+            is Own.Sending -> {
+                Notice(StatusKind.Warning, "Not sent yet", "Still trying. Use your radio if you can.")
+                if (!where.allowed) LocationOff(actions)
+            }
             is Own.Cancelling -> Notice(StatusKind.Warning, "Not cancelled yet", "Still trying. Hold the SOS button if you need help again.")
             is Own.Active -> {
                 val coming = own.alarm.responders
+                val places = where.places[own.alarm.id] ?: Places()
                 if (coming.isNotEmpty()) {
-                    RowCard(*coming.map<Responder, @Composable () -> Unit> { { SettingRow(R.drawable.ic_navigation, it.who, "Answered ${clock(it.at, seconds = true)}") { Responding() } } }.toTypedArray())
+                    RowCard(*coming.map<Responder, @Composable () -> Unit> {
+                        {
+                            val at = places.coming[it.number]
+                            val sub = if (at == null) "Answered ${clock(it.at, seconds = true)}" else "${distance(at.metres)}, ${where.ago(at.at)}"
+                            SettingRow(R.drawable.ic_navigation, it.who, sub) { Responding() }
+                        }
+                    }.toTypedArray())
                 } else if (own.alarm.otherPhones == 0) {
                     Notice(StatusKind.Warning, "No other phone can sound your alarm", "Your alarm was sent, but nobody can hear it. Use your radio.")
                 } else {
                     Notice(StatusKind.Info, "No one has responded yet", "Your alarm was sent.")
                 }
-                Notice(StatusKind.Neutral, NO_LOCATION, "Say where you are by radio.")
+                if (where.allowed) WhatColleaguesSee(own.alarm.id, places.officer, where) else LocationOff(actions)
             }
         }
         if (others.isNotEmpty()) {
@@ -88,6 +114,33 @@ private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions) = Scre
         }
     }
 }
+
+@Composable
+private fun LocationOff(actions: AlarmActions) {
+    Notice(StatusKind.Warning, "Location is off", "Colleagues cannot see where you are.")
+    PrimaryButton("Fix now", actions.allowLocation)
+}
+
+/** True once this has been on screen for 30 seconds. */
+@Composable
+private fun waitedLong(alarm: String, where: Where): Boolean {
+    val since = rememberSaveable(alarm) { where.now }
+    return where.old(since)
+}
+
+/** [seen] is this officer's position as the server has it, so it is what colleagues see. */
+@Composable
+private fun WhatColleaguesSee(alarm: String, seen: Fix?, where: Where) {
+    val long = waitedLong(alarm, where)
+    when {
+        seen == null && !long -> Notice(StatusKind.Neutral, "Finding your position")
+        seen == null -> Notice(StatusKind.Warning, "Colleagues cannot see where you are yet", "Still trying. Say where you are by radio.")
+        where.old(seen.at) -> Notice(StatusKind.Warning, "Your position is ${age(where.now - seen.at)} old", "Still trying to update. Say where you are by radio.")
+        else -> Notice(StatusKind.Neutral, "Colleagues can see where you are", "${within(seen)}, ${where.ago(seen.at)}.")
+    }
+}
+
+private fun within(fix: Fix) = "Within ${ceil(fix.accuracy).toInt()} m"
 
 @Composable
 private fun Responding() = StatusBadge(StatusKind.Ok, R.drawable.ic_check, "RESPONDING")
@@ -141,12 +194,16 @@ private fun CodeOneHeader(text: String, onBack: () -> Unit) = Row(
 
 /** D3 until this officer has answered, then D4. */
 @Composable
-private fun OneAlarm(alarm: Alarm, telling: Boolean, me: String, actions: AlarmActions) = Screen {
+private fun OneAlarm(alarm: Alarm, telling: Boolean, me: String, actions: AlarmActions, where: Where) = Screen {
     BackHandler(onBack = actions.back)
     val answered = telling || alarm.responding
     if (answered) AppHeader(alarm.who, "Raised ${clock(alarm.raisedAt, seconds = true)}", onBack = actions.back) { CodeOneBadge() }
     else CodeOneHeader("${alarm.who} needs help", actions.back)
-    Body(end = { if (!answered) PrimaryButton(ACKNOWLEDGE, { actions.acknowledge(alarm.id) }) }) {
+    val at = where.places[alarm.id]?.officer
+    Body(end = {
+        if (!answered) PrimaryButton(ACKNOWLEDGE, { actions.acknowledge(alarm.id) })
+        else if (at != null && where.directions) PrimaryButton("Open in Google Maps", { actions.directions(at) }, icon = R.drawable.ic_navigation)
+    }) {
         if (alarm.responding) AlsoResponding(alarm, me)
         InfoCard {
             Text(alarm.who, style = Civic.title, color = Tokens.Neutral900)
@@ -158,7 +215,36 @@ private fun OneAlarm(alarm: Alarm, telling: Boolean, me: String, actions: AlarmA
             }
         }
         if (telling) Notice(StatusKind.Warning, "${alarm.lastName} has not been told yet", "Still trying. Use your radio if you can.")
-        Notice(StatusKind.Neutral, NO_LOCATION + " Ask for it by radio.")
+        WhereOfficerIs(alarm, at, answered, where)
+        if (answered && !where.allowed) LocationOff(actions)
+    }
+}
+
+/** The distance only once this officer has answered: until then this phone does not read its own position. */
+@Composable
+private fun WhereOfficerIs(alarm: Alarm, at: Fix?, answered: Boolean, where: Where) {
+    val long = waitedLong(alarm.id, where)
+    if (at == null) {
+        return if (long) Notice(StatusKind.Warning, "No position yet. Ask by radio.", "Still trying.") else Notice(StatusKind.Neutral, "Locating ${alarm.lastName}")
+    }
+    val old = where.old(at.at)
+    if (old) Notice(StatusKind.Warning, "Position is ${age(where.now - at.at)} old", "${alarm.lastName} may have moved. Still trying to update.")
+    InfoCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                val far = where.mine?.let { distance(metres(it, at)) + if (old) " to last position" else " away" }
+                val title = when {
+                    !answered -> "Position found"
+                    far != null -> far
+                    where.allowed -> "Finding the distance"
+                    else -> "Distance not known"
+                }
+                Text(title, style = if (answered && far != null && !old) Civic.display else Civic.title, color = Tokens.Neutral900)
+                if (answered && far != null) Text("In a straight line", style = Civic.body, color = Tokens.Neutral900)
+                Text(within(at), style = Civic.body, color = Tokens.Neutral900)
+            }
+            if (!old) StatusBadge(StatusKind.Ok, R.drawable.ic_map_pin, where.ago(at.at).uppercase())
+        }
     }
 }
 
@@ -229,5 +315,6 @@ private fun EndedAlarm(alarm: Alarm, actions: AlarmActions) = Screen {
                 Text("Ended by $who at ${clock(alarm.endedAt.orEmpty(), seconds = true)}", style = Civic.body, color = Tokens.Neutral900, textAlign = TextAlign.Center)
             }
         }
+        Notice(StatusKind.Neutral, "All locations from this alarm have been deleted.")
     }
 }

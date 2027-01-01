@@ -26,6 +26,8 @@ import com.civicmaps.duress.alarm.SosView
 import com.civicmaps.duress.alarm.Trigger
 import com.civicmaps.duress.alarm.alarm
 import com.civicmaps.duress.alarm.overlays
+import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.Places
 import com.civicmaps.duress.location.allowLocation
 import com.civicmaps.duress.location.asking
 import com.civicmaps.duress.location.findPosition
@@ -362,6 +364,22 @@ class LiveServiceTest {
         ShadowLooper.idleMainLooper()
         assertEquals(0, app.asking)
         assertNull(app.mine.value)
+    }
+
+    @Test
+    fun `positions leave memory when their alarm ends, and when the session does`() {
+        start()
+        val place = Places(Fix(0.01, 0.0717, 8f, 0))
+        app.desk.received(AlarmNews(1, listOf(alarm("a"), alarm("b"))))
+        app.placed(mapOf("a" to place, "b" to place))
+        app.desk.received(AlarmNews(2, listOf(alarm("a", ended = Outcome.ThreatResolved), alarm("b"))))
+        ShadowLooper.idleMainLooper()
+        assertEquals(setOf("b"), app.places.value.keys)
+        app.placed(mapOf("a" to place, "b" to place, "new" to place))
+        assertEquals("late news of an ended alarm is dropped, early news of a new one is kept", setOf("b", "new"), app.places.value.keys)
+        app.store.clear(EndReason.Replaced)
+        ShadowLooper.idleMainLooper()
+        assertEquals(emptyMap<String, Places>(), app.places.value)
     }
 
     private fun press(service: LiveService, times: Int) = repeat(times) {

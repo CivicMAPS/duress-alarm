@@ -26,6 +26,7 @@ import com.civicmaps.duress.alarm.Raising
 import com.civicmaps.duress.alarm.shouldSound
 import com.civicmaps.duress.duress
 import com.civicmaps.duress.location.LocationSharing
+import com.civicmaps.duress.location.during
 import com.civicmaps.duress.location.sharing
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.setup.SetupChecks
@@ -36,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Keeps the connection open while an officer is signed on, and looks for problems every 15 minutes. */
@@ -114,6 +116,7 @@ class LiveService : Service() {
             }
         }
         scope.launch { app.desk.state.collect(::alarms) }
+        scope.launch { app.places.collect { raising.distances(it[app.desk.state.value.ownId]?.coming.orEmpty()) } }
         // Android may restart this service long after the session ended. That is old news.
         val news = app.store.current.value != null
         scope.launch { app.store.current.collect { if (it == null) signedOff(news) } }
@@ -137,6 +140,7 @@ class LiveService : Service() {
     private fun alarms(state: DeskState) {
         val unsent = state.own is Own.Sending || state.own is Own.Cancelling || state.telling.isNotEmpty()
         if (unsent || shouldSound(state) || sharing(state)) alarming.acquire() else release(alarming)
+        app.places.update { it.during(state) }
         if (app.store.current.value == null) return
         // In this order: both use the vibrator, and the siren must have the last word.
         raising.show(state)
@@ -199,6 +203,7 @@ class LiveService : Service() {
         alerter.stop()
         raising.stop()
         location.stop()
+        app.places.value = emptyMap()
         Notices.lost(this, app.desk.sessionEnded())
         Recheck.cancel(this)
         memory(this).edit { clear() }

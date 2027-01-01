@@ -5,6 +5,8 @@ package com.civicmaps.duress.live
 import com.civicmaps.duress.alarm.AlarmJson
 import com.civicmaps.duress.alarm.AlarmNews
 import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.Places
+import com.civicmaps.duress.location.PositionNews
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.SESSION_OVER
 import com.civicmaps.duress.session.Session
@@ -59,6 +61,8 @@ class LiveClient(
     private val answerMs: Long = 45_000,
     /** Called with null for each new connection, then with each list of alarms, in order. */
     private val onAlarms: (AlarmNews?) -> Unit = {},
+    /** Everything known about positions now, by alarm. */
+    private val onPositions: (Map<String, Places>) -> Unit = {},
 ) {
     private enum class Nudge { Check, Reconnect }
     private sealed interface Event {
@@ -179,6 +183,7 @@ class LiveClient(
                             connection.value = Connection.Live(clock())
                         }
                         "alarms" -> runCatching { AlarmJson.decodeFromJsonElement<AlarmNews>(event.body) }.onSuccess(onAlarms)
+                        "positions" -> runCatching { AlarmJson.decodeFromJsonElement<PositionNews>(event.body).places(clock()) }.onSuccess(onPositions)
                         "signed_off" -> return ending(event.body)
                     }
                 }
