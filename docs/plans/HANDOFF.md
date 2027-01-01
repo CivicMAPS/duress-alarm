@@ -76,6 +76,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Install 0.2.0 only after the test server has been deployed from the same `main`. With the older server every alarm stays "Not sent yet".
 - A phone's timers stop while it sleeps, but it still answers the server's pings. The server counts an answered ping as hearing from the phone, or every phone would show "Not heard from" overnight.
 - A connection that has sent nothing keeps Node from closing, so `app.ts` closes those itself when stopping. It made one page test fail in CI.
+- App tests use `OfflineApp`. Before that they reached the live test server, and its "signed out" answer made one fail at random.
 - `injectWS` test phones do not answer pings unless `_autoPong` is set.
 - The test copy uses the test server (`drillServer` in `android/gradle.properties`). The live copy has no server address until one exists: `-PliveServer=https://…`.
 - Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.

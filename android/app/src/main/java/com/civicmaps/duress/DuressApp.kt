@@ -23,7 +23,7 @@ import okhttp3.OkHttpClient
 
 open class DuressApp : Application() {
     val http by lazy { OkHttpClient.Builder().connectTimeout(Duration.ofSeconds(10)).callTimeout(Duration.ofSeconds(20)).build() }
-    val server by lazy { BuildConfig.SERVER.toHttpUrl() }
+    open val server by lazy { BuildConfig.SERVER.toHttpUrl() }
     val api by lazy { Api(server, http, BuildConfig.VERSION_NAME) }
     val store by lazy { SessionStore(File(noBackupFilesDir, "session")) }
     val live by lazy {

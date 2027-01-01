@@ -71,6 +71,9 @@ class LiveServiceTest {
     private fun title(id: Int): String? = notices.getNotification(id)?.extras?.getString(Notification.EXTRA_TITLE)
 
     @Test
+    fun `no test can reach a real server`() = assertEquals("localhost", app.server.host)
+
+    @Test
     fun `nobody signed on starts nothing`() {
         app.store.clear(EndReason.SignedOff)
         LiveService.check(app)

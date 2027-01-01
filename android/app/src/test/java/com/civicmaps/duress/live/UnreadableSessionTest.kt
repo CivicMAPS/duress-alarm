@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
 import com.civicmaps.duress.DuressApp
+import com.civicmaps.duress.OfflineApp
 import com.civicmaps.duress.session.Session
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -18,7 +19,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Starts with a session file that cannot be read, as when the phone's key store is not ready. */
-class UnreadableApp : DuressApp() {
+class UnreadableApp : OfflineApp() {
     override fun onCreate() {
         File(noBackupFilesDir, "session").writeText("not readable")
         super.onCreate()
