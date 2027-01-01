@@ -2,6 +2,8 @@
 
 package com.civicmaps.duress.live
 
+import com.civicmaps.duress.alarm.AlarmJson
+import com.civicmaps.duress.alarm.AlarmNews
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.SESSION_OVER
 import com.civicmaps.duress.session.Session
@@ -21,6 +23,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -53,6 +56,8 @@ class LiveClient(
     private val backoff: Backoff = Backoff(),
     private val reportMs: Long = 120_000,
     private val answerMs: Long = 45_000,
+    /** Called with null for each new connection, then with each list of alarms, in order. */
+    private val onAlarms: (AlarmNews?) -> Unit = {},
 ) {
     private enum class Nudge { Check, Reconnect }
     private sealed interface Event {
@@ -145,6 +150,7 @@ class LiveClient(
                     Event.Opened -> {
                         open = true
                         hurry = false
+                        onAlarms(null)
                         report()
                     }
                     is Event.Lost -> return event.refusal?.let(::ending)
@@ -155,6 +161,7 @@ class LiveClient(
                             backoff.reset()
                             connection.value = Connection.Live(clock())
                         }
+                        "alarms" -> runCatching { AlarmJson.decodeFromJsonElement<AlarmNews>(event.body) }.onSuccess(onAlarms)
                         "signed_off" -> return ending(event.body)
                     }
                 }

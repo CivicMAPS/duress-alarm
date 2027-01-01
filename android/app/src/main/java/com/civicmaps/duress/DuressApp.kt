@@ -3,6 +3,8 @@ package com.civicmaps.duress
 import android.app.Application
 import android.content.Context
 import android.os.SystemClock
+import com.civicmaps.duress.alarm.AlarmDesk
+import com.civicmaps.duress.alarm.HttpAlarmApi
 import com.civicmaps.duress.live.LiveClient
 import com.civicmaps.duress.session.Api
 import com.civicmaps.duress.session.SessionStore
@@ -23,17 +25,26 @@ open class DuressApp : Application() {
     val server by lazy { BuildConfig.SERVER.toHttpUrl() }
     val api by lazy { Api(server, http, BuildConfig.VERSION_NAME) }
     val store by lazy { SessionStore(File(noBackupFilesDir, "session")) }
-    val live by lazy { LiveClient(store, server, http, BuildConfig.VERSION_NAME, { SetupChecks.read(this) }, SystemClock::elapsedRealtime) }
+    val live by lazy {
+        LiveClient(store, server, http, BuildConfig.VERSION_NAME, { SetupChecks.read(this) }, clock = SystemClock::elapsedRealtime, onAlarms = { news ->
+            if (news == null) desk.connected() else desk.received(news)
+        })
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val desk by lazy { AlarmDesk(File(noBackupFilesDir, "alarm"), HttpAlarmApi(server, http) { store.current.value?.token }, scope) }
 
     override fun onCreate() {
         super.onCreate()
         // An update can force-stop the app, and that drops its jobs.
         if (store.owed.isNotEmpty()) SignOffJob.schedule(this)
+        // Starts sending again if an alarm was not sent before the phone or the app stopped.
+        if (store.current.value == null && !store.unreadable) desk.sessionEnded() else desk
     }
 
     /** Works without a connection. The job tells the server if it cannot be told now. */
     fun signOff() {
+        // Nobody could cancel the alarm from here afterwards.
+        if (desk.state.value.own != null) return
         store.signOff()
         SignOffJob.schedule(this)
         scope.launch { sendSignOffs(store, api::signOff) }

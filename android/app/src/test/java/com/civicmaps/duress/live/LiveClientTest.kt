@@ -1,5 +1,6 @@
 package com.civicmaps.duress.live
 
+import com.civicmaps.duress.alarm.AlarmNews
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.Session
 import com.civicmaps.duress.session.SessionStore
@@ -76,9 +77,12 @@ class LiveClientTest {
     }
 
     private fun start(reportMs: Long = 60_000, answerMs: Long = 5_000, retry: () -> Backoff = { Backoff(listOf(20)) }) {
-        client = LiveClient(store, server.url("/"), OkHttpClient(), "0.1.0", { setup }, System::currentTimeMillis, retry(), reportMs, answerMs)
+        client = LiveClient(store, server.url("/"), OkHttpClient(), "0.1.0", { setup }, System::currentTimeMillis, retry(), reportMs, answerMs, ::heard)
         scope.launch { client.run() }
     }
+
+    private val events = LinkedBlockingQueue<String>()
+    private fun heard(news: AlarmNews?) = events.put(news?.let { "${it.revision} ${it.alarms.joinToString { a -> a.lastName }}" } ?: "connected")
 
     private fun <T : Any> LinkedBlockingQueue<T>.next(): T = poll(4, TimeUnit.SECONDS).also(::assertNotNull)!!
     private fun waitFor(test: (Connection) -> Boolean) = runBlocking { withTimeout(4_000) { client.state.first(test) } }
@@ -118,6 +122,35 @@ class LiveClientTest {
         setup = setup + (SetupItem.Overlay to false)
         client.checkNow()
         assertTrue("\"overlay\":false" in generateSequence { got.next() }.take(3).joinToString())
+    }
+
+    @Test
+    fun `coming back to the app asks again without dropping the connection`() {
+        accept()
+        start()
+        waitFor { it is Connection.Live }
+        got.next()
+        val seen = LinkedBlockingQueue<Connection>()
+        scope.launch(Dispatchers.Unconfined) { client.state.collect { seen.put(it) } }
+        repeat(3) {
+            client.checkNow()
+            got.next()
+        }
+        Thread.sleep(100)
+        assertTrue(seen.all { it is Connection.Live })
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `alarms are passed on in order, after word of the connection, and a strange message is skipped`() {
+        accept()
+        start()
+        sockets.next().run {
+            send("""{"type":"alarms","revision":"?"}""")
+            send("""{"type":"alarms","revision":7,"alarms":[{"id":"a","lastName":"JONES","number":"3307","raisedAt":"x"}]}""")
+            send("""{"type":"alarms","revision":8,"alarms":[]}""")
+        }
+        assertEquals(listOf("connected", "7 JONES", "8 "), List(3) { events.next() })
     }
 
     @Test
