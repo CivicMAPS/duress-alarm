@@ -5,6 +5,7 @@ import type { WebSocket } from 'ws';
 import { buildApp } from '../src/app.ts';
 import { createClient, type ClientDb } from '../src/clients.ts';
 import { testConfig } from '../src/config.ts';
+import type { Point, Route, Router } from '../src/routes.ts';
 import type { Database } from '../src/db.ts';
 import { hashPassword } from '../src/passwords.ts';
 import { addAccount, freshDatabase } from './helpers.ts';
@@ -12,7 +13,11 @@ import { addAccount, freshDatabase } from './helpers.ts';
 const PASSWORD = 'correct horse battery';
 let db: Database, alpha: ClientDb, beta: ClientDb, one: FastifyInstance, two: FastifyInstance, hash: string, n = 0;
 const logged: string[] = [];
-const config = testConfig({ pingMs: 100, log: (line) => logged.push(line) });
+/** Stands in for Google on both servers. */
+const asked: { from: Point; to: Point; walk: boolean }[] = [];
+let answers: (walk: boolean) => Route | null | Promise<Route | null> = () => null;
+const router: Router = async (from, to, walk) => { asked.push({ from, to, walk }); return answers(walk); };
+const config = testConfig({ router, pingMs: 100, log: (line) => logged.push(line) });
 
 beforeAll(async () => {
   ({ db } = await freshDatabase());
@@ -22,7 +27,7 @@ beforeAll(async () => {
   one = await buildApp(db, config);
   two = await buildApp(db, config);
 });
-beforeEach(() => alpha.pool.query('truncate alarms, acknowledgements, positions'));
+beforeEach(() => alpha.pool.query('truncate alarms, acknowledgements, positions, routes'));
 afterAll(() => Promise.all([one.close(), two.close()]));
 
 interface Phone { id: string; number: string; ws: WebSocket; alarms: any[]; positions: any[]; call: (path: string, payload?: object) => Promise<any>; at: (lat: number, more?: object) => void }
@@ -217,4 +222,85 @@ test('anything left behind is swept away', async () => {
 test('no coordinate is ever logged', () => {
   expect(logged.length).toBeGreaterThan(0); // The trouble above was.
   expect(logged.join('\n')).not.toMatch(/0\.0\d|lat|lon/);
+});
+
+const way = (seconds: number, walk = false): Route => ({ seconds, metres: 1_200, line: 'abc', walk });
+async function onTheWay(lat: number) {
+  const smith = await phone(one), jones = await phone(two);
+  const id = await raise(smith);
+  await jones.call(`alarms/${id}/acknowledge`);
+  asked.length = 0;
+  smith.at(0);
+  await shows(jones, { officer: expect.objectContaining({ lat: 0 }) });
+  jones.at(lat);
+  return { smith, jones };
+}
+
+test('a route reaches the responder and its time the officer, from one request by two servers', async () => {
+  answers = () => way(360);
+  const { smith, jones } = await onTheWay(0.02);
+  await shows(jones, { route: { ...way(360), age: expect.any(Number) } });
+  await shows(smith, { route: null, responders: [expect.objectContaining({ distance: 2_224, route: { seconds: 360, metres: 1_200, walk: false } })] });
+  for (let i = 0; i < 5; i++) {
+    smith.at(0.0001 * i);
+    jones.at(0.02 - 0.0001 * i);
+    await pause(250);
+  }
+  expect(asked).toEqual([{ from: { lat: 0.02, lon: 0.0717 }, to: { lat: 0, lon: 0.0717 }, walk: false }]);
+});
+
+test('within 1 km a walk is asked for too, and the faster way is shown', async () => {
+  for (const [drive, walk, best] of [[way(300), way(200, true), way(200, true)], [way(100), way(200, true), way(100)], [null, way(200, true), way(200, true)], [way(300), null, way(300)]] as const) {
+    answers = (w) => w ? walk : drive;
+    const { jones } = await onTheWay(0.0089);
+    await shows(jones, { route: { ...best, age: expect.any(Number) } });
+    expect(asked.map((a) => a.walk).sort()).toEqual([false, true]);
+    await alpha.pool.query('truncate alarms, acknowledgements, positions, routes');
+  }
+});
+
+test('without a route, or while one is still awaited, positions and distances go on', async () => {
+  let late: (r: Route | null) => void = () => {};
+  for (const reply of [() => null, () => { throw new Error('unexpected'); }, () => new Promise<Route | null>((r) => { late = r; })]) {
+    answers = reply;
+    const { smith, jones } = await onTheWay(0.02);
+    await shows(smith, { responders: [expect.objectContaining({ distance: 2_224, route: null })] });
+    jones.at(0.03);
+    await shows(smith, { responders: [expect.objectContaining({ distance: 3_336, route: null })] });
+    await cancel(smith);
+    await vi.waitFor(() => expect(jones.positions.at(-1)).toEqual([]), { timeout: 3_000 });
+    await alpha.pool.query('truncate alarms, acknowledgements, positions, routes');
+  }
+  late(way(360));
+  await pause(200);
+  expect((await alpha.pool.query('select * from routes')).rows).toEqual([]);
+  expect(logged.join()).not.toMatch(/0\.0[23]/);
+});
+
+test('many routes waiting for the database leave room for alarms', async () => {
+  let answer: () => void = () => {};
+  const all = new Promise<void>((r) => { answer = r; });
+  answers = async () => { await all; return way(360); };
+  const smith = await phone(one), jones = await phone(one);
+  const crowd = await Promise.all(Array.from({ length: 20 }, () => phone(one)));
+  const id = await raise(smith);
+  for (const p of crowd) await p.call(`alarms/${id}/acknowledge`);
+  // Saved directly, so that one round asks for all of them.
+  await alpha.pool.query('insert into positions select account_id, 0.02, 0.0717, 8, now() from acknowledgements');
+  asked.length = 0;
+  smith.at(0);
+  await vi.waitFor(() => expect(asked).toHaveLength(20), { timeout: 3_000 });
+  const c = await alpha.pool.connect();
+  try {
+    await c.query('begin');
+    await c.query('lock table routes in access exclusive mode');
+    answer();
+    await pause(100);
+    const t = Date.now();
+    await raise(jones);
+    expect(Date.now() - t).toBeLessThan(500);
+  } finally {
+    await c.query('rollback');
+    c.release();
+  }
 });

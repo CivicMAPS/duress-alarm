@@ -33,14 +33,15 @@ class PositionsTest {
     fun `the server's message becomes positions with a time of this phone's own`() {
         val places = read(
             """{"type":"positions","alarms":[{"id":"a","officer":{"lat":0.01,"lon":0.02,"accuracy":8.5,"age":4000},"route":null,"new":1,
-               "responders":[{"number":"3307","position":{"lat":0.03,"lon":0.02,"accuracy":5,"age":1000},"distance":2224,"seconds":null},
-                             {"number":"5190","position":null,"distance":null,"seconds":null}]},
-               {"id":"b","officer":null,"route":null}]}""",
+               "responders":[{"number":"3307","position":{"lat":0.03,"lon":0.02,"accuracy":5,"age":1000},"distance":2224,"route":{"seconds":360,"metres":2900,"walk":false}},
+                             {"number":"5190","position":null,"distance":null}]},
+               {"id":"b","officer":null,"route":{"seconds":61,"metres":80,"line":"??_ibE_ibE","walk":true,"age":2000}}]}""",
         )
         assertEquals(Fix(0.01, 0.02, 8.5f, 96_000), places["a"]!!.officer)
-        assertEquals("as old as the older of the two positions", Coming(metres = 2224, at = 96_000), places["a"]!!.coming["3307"])
+        assertEquals("as old as the older of the two positions", Coming(metres = 2224, at = 96_000, fix = Fix(0.03, 0.02, 5f, 99_000), way = Way(360, 2_900, walk = false)), places["a"]!!.coming["3307"])
         assertNull(places["a"]!!.coming["5190"])
-        assertEquals(Places(), places["b"])
+        assertEquals(Places(route = MyRoute(Way(61, 80, walk = true), "??_ibE_ibE", 98_000)), places["b"])
+        assertEquals("never in a log", "MyRoute", places["b"]!!.route.toString())
         assertEquals("never in a log", "Places", places["a"].toString())
     }
 
@@ -54,6 +55,11 @@ class PositionsTest {
     @Test
     fun `ages are in the largest whole unit`() {
         for ((ms, words) in listOf(-500L to "0 s", 4_900L to "4 s", 59_999L to "59 s", 60_000L to "1 min", 3_599_999L to "59 min", 7_300_000L to "2 h")) assertEquals(words, age(ms))
+    }
+
+    @Test
+    fun `arrival times are in whole minutes, and never sooner than Google says`() {
+        for ((seconds, words) in listOf(0 to "1 min", 60 to "1 min", 61 to "2 min", 360 to "6 min", 3_540 to "59 min", 3_541 to "1 h", 3_900 to "1 h 5 min", 7_200 to "2 h")) assertEquals(words, minutes(seconds))
     }
 
     @Test

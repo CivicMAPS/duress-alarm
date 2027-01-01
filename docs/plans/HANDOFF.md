@@ -7,7 +7,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Design approved by the owner on 31/12/2026: `docs/superpowers/specs/2026-12-31-duress-alarm-design.md`.
 - Screens: all 36 are drawn in `docs/design/index.html`, approved by the owner on 31/12/2026.
 - **Alarms: `docs/superpowers/plans/2027-01-01-alarms.md`, approved by the owner on 1/1/2027. Built and merged (PR #9) on 1/1/2027.** The owner merged it without Codex this once, because Codex had reached its usage limit. Deployed the same day, and the owner has 0.2.0 installed and signed on. Next for the owner: `docs/testing/alarms.md`.
-- **Location and maps: `docs/superpowers/plans/2027-01-01-location-and-maps.md`, being built since 1/1/2027, on PR #10.** Part A (positions and distance) first, then Part B (map and arrival times). Tasks 1 to 4 (Part A) are done: the server keeps and shares positions, the phone sends its own during an alarm, and the alarm pages show distance, accuracy and age. Task 7 for Part A: the end-to-end test covers positions, a database killed mid-alarm came back with no positions and the alarm kept, and the phone test is `docs/testing/location.md`. The independent review is done and all it found is fixed. The owner allowed invented open-ocean points in test data (1 Jan 2027, in `AGENTS.md`) and asked for PR #10 to be merged once its checks and Codex pass. Then: the owner runs Deploy, before any phone gets 0.3.0. Do not roll the server back below this version while 0.3.0 phones are in use. The server must be deployed before a phone with this version is used.
+- **Location and maps: `docs/superpowers/plans/2027-01-01-location-and-maps.md`, Part A merged (PR #10) and deployed on 1/1/2027, as version 0.3.0. The owner ran Part 1 (one phone) of `docs/testing/location.md` on the S26 Ultra the same day: every step as expected. Part 2 needs a second phone. Part B is on PR #11, version 0.4.0: Tasks 5 (the map) and 6 (routes and arrival times) are built. The independent review found nothing critical, 4 important and 8 smaller things: 10 fixed, 2 left as they are (below). Next: Codex, then the owner merges, runs Deploy and installs 0.4.0.** Google's routes have been tested only with a stand-in: no key exists yet. Each key is optional, and everything in Part A works without them. The map shows only in a test build made with the secret `MAPS_ANDROID_KEY`, which does not exist yet, so Google's own drawing has not been seen on a phone. Part A (positions and distance) first, then Part B (map and arrival times). Tasks 1 to 4 (Part A) are done: the server keeps and shares positions, the phone sends its own during an alarm, and the alarm pages show distance, accuracy and age. Task 7 for Part A: the end-to-end test covers positions, a database killed mid-alarm came back with no positions and the alarm kept, and the phone test is `docs/testing/location.md`. The independent review is done and all it found is fixed. The owner allowed invented open-ocean points in test data (1 Jan 2027, in `AGENTS.md`). Do not roll the server back below this version while 0.3.0 phones are in use. The server must be deployed before a phone with this version is used.
 - Accounts and readiness (`docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`) is built, merged and running on the test server. See the table below.
 - Phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`. One short round is left.
 - PR #1 (trial, design, screens, plan) merged on 31/12/2026. PR #2 (accounts, administrator page, phone readiness) merged the same day. Work continues on the same branch name, `claude/fervent-faraday-xv0iqv`, in a new PR each time.
@@ -64,6 +64,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Clients are kept apart from the first version, one schema per client as in PlateWatch (author's call, told to the owner 31/12/2026).
 - No separate help button on the locked red page: two alarms at the same time are very unlikely (owner, 1/1/2027).
 - Google Maps may be used for this app: the owner's legal team confirmed it with Google (owner, 1/1/2027). The owner keeps the written answer.
+- The web page gets a live map of active alarms, only for a new Control room role, after the phone map (owner, 1/1/2027). The owner's limit: stay on the primary build, add no workforce features. Part C of the location plan lists what is in and out.
 - Location is allowed in the personal profile on phones the organisation owns (owner, 1/1/2027). Not on officers' own phones.
 
 ## Waiting on the owner
@@ -74,11 +75,17 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - The test key and registering the test copy with Google: `android/README.md`. The owner has a verified developer account (1/1/2027).
 - One S26 Ultra for the trial, and later a second.
 
+## Left as they are in the map (author's call, told to the owner 1/1/2027)
+
+- After a large jump in a position, such as a poor first fix, the arrival time and line follow at the next request, up to 30 seconds later. Asking sooner would cost more for everyone driving.
+- "4 s ago" beside an arrival time is the age of the position. The arrival time itself can be up to 30 seconds older, or 90 if Google does not answer.
+
 ## Traps
 
 - The siren and the officer's own pulses share one vibrator, and stopping either stops both. In `LiveService.alarms` the siren goes last.
 - On a locked phone with a colleague's siren sounding, neither trigger works: Android hides the SOS button and volume presses are taken as quietening. One tap on "Acknowledge and respond" and 3 seconds later volume down works again. The red page gets no button of its own (see Decisions).
 - Since Android 15 an app cannot override Do Not Disturb. READY therefore needs "Alarms" allowed, both in the officer's own rules and in whatever is on right now.
+- Install 0.4.0 only after the test server has been deployed from the same `main`. With the 0.3.0 server it works, but shows no arrival times.
 - Install 0.3.0 only after the test server has been deployed from the same `main`. An older server drops the connection of a phone that sends a position.
 - Install 0.2.0 only after the test server has been deployed from the same `main`. With the older server every alarm stays "Not sent yet".
 - A phone's timers stop while it sleeps, but it still answers the server's pings. The server counts an answered ping as hearing from the phone, or every phone would show "Not heard from" overnight.
@@ -92,7 +99,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - A self-update can force-stop the app (4 of 5 self-updates in the personal profile ended with no update message), so neither the sticky service restart nor `MY_PACKAGE_REPLACED` can be relied on. Exact alarms survive it. Opening the app and the alarm-based check both restore the service (each proven on its own).
 - Android allows one silent self-update every 30 seconds. A second request asks for a tap.
 - Play Protect blocks apps opened from a file if they declare accessibility, notification listener or SMS access. `build-trial.sh` checks for this. Volume-down x3 uses a media session instead.
-- Install in the personal profile, not Secure Folder: the blue folder badge shows the difference.
+- Install in the personal profile, not Secure Folder: the blue folder badge shows the difference. A forgotten copy in Secure Folder, signed with another key, makes the install fail with only "App not installed" (owner's phone, 1/1/2027).
 - From 2027 Google expands developer verification worldwide: apps installed outside Play must be registered to a verified developer. Do this before the pilot.
 - PlateWatch also uses volume-down x3 for Code 1 while on screen (`MainActivity.java`), so both apps may fire together. Untested.
 - The AWS organisation has refused restoring a database from a snapshot (PlateWatch, 21/12/2026). The server plan must prove that old positions do not return after a restore, so sort out that permission first.

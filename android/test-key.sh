@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes the key that signs the test copy, once, and keeps it in this folder. Run it in your own CloudShell.
-#   bash test-key.sh          the fingerprint Google asks for. Not secret.
+#   bash test-key.sh          the fingerprints Google asks for. Not secret.
 #   bash test-key.sh secret   the value for the GitHub secret TEST_SIGNING_KEY. Never share or photograph it.
 set -euo pipefail
 umask 077
@@ -17,5 +17,7 @@ if [ "${1:-}" = secret ]; then
   base64 < "$file" | tr -d '\n'
   echo
 else
-  openssl pkcs12 -in "$file" -passin pass:duress-test -nokeys -clcerts 2>/dev/null | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=/SHA-256 fingerprint: /'
+  for hash in 1 256; do
+    openssl pkcs12 -in "$file" -passin pass:duress-test -nokeys -clcerts 2>/dev/null | openssl x509 -noout -fingerprint -sha$hash | sed "s/.*=/SHA-$hash fingerprint: /"
+  done
 fi

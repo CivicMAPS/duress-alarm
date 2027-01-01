@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { googleRouter, type Router } from './routes.ts';
 
 export interface Config {
   port: number;
@@ -11,6 +12,8 @@ export interface Config {
   trustedProxies?: string;
   /** How often phones are checked. One that misses two checks is dropped. */
   pingMs: number;
+  /** Finds routes. Without it there are straight-line distances only. */
+  router?: Router;
   databaseUrl?: string;
   databaseCa?: string;
   log: (line: string) => void;
@@ -26,14 +29,18 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   // Secrets Manager makes text, not bytes: 64 hexadecimal characters.
   const key = need(env, 'DURESS_SECRET_KEY');
   if (!/^[0-9a-f]{64}$/i.test(key)) throw new Error('DURESS_SECRET_KEY must be 64 hexadecimal characters.');
+  const log = (line: string) => console.log(line);
+  // AWS makes the secret with this text in it, until someone enters the key.
+  const routesKey = env.DURESS_ROUTES_KEY?.trim();
   return {
     port: Number(env.PORT ?? 8787),
     publicUrl: new URL(need(env, 'DURESS_PUBLIC_URL')).origin,
     secretKey: Buffer.from(key, 'hex'),
     ...(env.DURESS_TRUSTED_PROXIES ? { trustedProxies: env.DURESS_TRUSTED_PROXIES } : {}),
     pingMs: 30_000,
+    ...(routesKey && routesKey !== 'not-set' ? { router: googleRouter(routesKey, log) } : {}),
     ...databaseConfig(env),
-    log: (line) => console.log(line),
+    log,
   };
 }
 

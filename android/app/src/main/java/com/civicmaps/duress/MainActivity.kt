@@ -24,11 +24,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.civicmaps.duress.alarm.AlarmActions
+import com.civicmaps.duress.alarm.AlarmMap
 import com.civicmaps.duress.alarm.AlarmPages
 import com.civicmaps.duress.alarm.AlarmScreen
 import com.civicmaps.duress.alarm.ButtonPlace
 import com.civicmaps.duress.alarm.CancelCheck
+import com.civicmaps.duress.alarm.DrawMap
 import com.civicmaps.duress.alarm.Where
+import com.civicmaps.duress.alarm.mapKey
+import com.civicmaps.duress.alarm.mapWorks
 import com.civicmaps.duress.live.LiveService
 import com.civicmaps.duress.location.Fix
 import com.civicmaps.duress.location.directions
@@ -110,7 +114,7 @@ class MainActivity : ComponentActivity() {
             pages = at
             if (state.own != null) askSignOff = false
         }
-        at.page(state)?.let { return AlarmScreen(it, s.number, check.needed, alarmActions, where()) }
+        at.page(state)?.let { return AlarmScreen(it, s.number, check.needed, alarmActions, where(), map()) }
         val lowest by duress.live.minAppVersion.collectAsState()
         when (page) {
             Page.Setup -> SetupPages()
@@ -153,6 +157,18 @@ class MainActivity : ComponentActivity() {
         val allowed = remember(now, returns) { SetupChecks.isOn(this, SetupItem.Location) }
         val directions = remember(returns) { directions(this, Fix(0.0, 0.0, 0f, 0)) != null }
         return Where(now, places, mine, allowed, directions)
+    }
+
+    /** Once there is a map it stays for this alarm, even if the connection drops. Until then this looks every few seconds. */
+    @Composable
+    private fun map(): DrawMap? {
+        var works by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            if (mapKey(this@MainActivity).isEmpty()) return@LaunchedEffect
+            while (!mapWorks(this@MainActivity)) delay(5_000)
+            works = true
+        }
+        return if (works) { pins, line, modifier -> AlarmMap(pins, line, modifier) } else null
     }
 
     private val check = CancelCheck(this)

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks what was built instead of trusting it: ./check-apk.sh <apk> <application id>
+# Checks what was built instead of trusting it: ./check-apk.sh <apk> <application id> [with-map]
 set -euo pipefail
 tools="$ANDROID_HOME/build-tools/37.0.0"
 info=$("$tools/aapt2" dump badging "$1" | sed -n 1p)
@@ -15,4 +15,12 @@ if grep -E ":debuggable\(0x[0-9a-f]+\)=true" <<< "$manifest"; then echo "This is
 for off in allowBackup usesCleartextTraffic; do
   grep -E ":$off\(0x[0-9a-f]+\)=false" <<< "$manifest" >/dev/null || { echo "$off must be false" >&2; exit 1; }
 done
-echo "$2 is fine"
+if grep -q AttributionIdInitializer <<< "$manifest"; then echo "A map library reports its use to Google" >&2; exit 1; fi
+# A map key belongs only in a build that was given one. Never printed.
+key=$(grep -A2 'com.google.android.geo.API_KEY' <<< "$manifest" | grep -oP ':value\(0x[0-9a-f]+\)="\K[^"]+' || true)
+case "${3:-}" in
+  with-map) [ -n "$key" ] || { echo "The map key is missing" >&2; exit 1; } ;;
+  "") [ -z "$key" ] || { echo "There is a map key in a build that should have none" >&2; exit 1; } ;;
+  *) echo "Unknown: $3" >&2; exit 1 ;;
+esac
+echo "$2 is fine${3:+, $3}"

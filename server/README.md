@@ -19,6 +19,7 @@ Tests use `DURESS_TEST_DATABASE_URL` (default `postgres://duress:duress@localhos
 |---|---|
 | `DURESS_PUBLIC_URL` | Address of the administrator page. Changes from any other site are refused |
 | `DURESS_SECRET_KEY` | 64 hexadecimal characters. Seals authenticator secrets: if it is lost, every administrator must set up sign-in again |
+| `DURESS_ROUTES_KEY` | Google key for routes and arrival times. Without it, or as `not-set`, phones show distances in a straight line |
 | `DURESS_TRUSTED_PROXIES` | The load balancer's network ranges. Without it, sign-in limits treat everyone as one address |
 | `DATABASE_URL`, or `PGHOST` and the rest | The database |
 | `DURESS_DB_CA_FILE` | Certificate file used to check the database's identity |

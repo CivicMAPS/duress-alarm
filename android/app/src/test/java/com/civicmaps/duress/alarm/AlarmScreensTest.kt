@@ -1,6 +1,7 @@
 package com.civicmaps.duress.alarm
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,8 +14,11 @@ import androidx.compose.ui.test.performClick
 import com.civicmaps.duress.capture
 import com.civicmaps.duress.location.Coming
 import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.MyRoute
 import com.civicmaps.duress.location.Places
+import com.civicmaps.duress.location.Way
 import com.civicmaps.duress.show
+import com.civicmaps.duress.ui.Tokens
 import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -39,6 +43,12 @@ class AlarmScreensTest {
     @Before fun zone() = TimeZone.setDefault(TimeZone.getTimeZone("Australia/Brisbane"))
 
     private fun page(name: String, page: AlarmPage, lock: Boolean = true) = compose.show(name) { AlarmScreen(page, "4821", lock, actions, where) }
+
+    /** The pins last drawn, with their colours. */
+    private var pins = emptyList<Pin>()
+    private var line: String? = null
+    private fun withMap(name: String, page: () -> AlarmPage) = compose.show(name) { AlarmScreen(page(), "4821", true, actions, where) { all, route, modifier -> pins = all; line = route; standIn(all, route, modifier) } }
+    private fun drawn() = pins.map { it.name to it.colour }
 
     /** What the phone knows of positions, all in the open ocean. Now is 100 seconds. */
     private var where by mutableStateOf(Where(now = 100_000))
@@ -214,7 +224,7 @@ class AlarmScreensTest {
     @Test
     fun `C6 shows how far away each responder is and what colleagues see of you`() {
         val own = Own.Active(alarm("m", "SMITH", "p", responders = listOf(jones, taylor)))
-        where = where.copy(places = mapOf("m" to Places(Fix(0.01, 0.0717, 12f, 98_000), mapOf("3307" to Coming(1_900, 96_000)))), mine = here)
+        where = where.copy(places = mapOf("m" to Places(Fix(0.01, 0.0717, 12f, 98_000), mapOf("3307" to Coming(1_900, 96_000, Fix(0.0271, 0.0717, 9f, 97_000))))), mine = here)
         page("C6-distance", AlarmPage.Mine(own))
         shown("1.9 km, 4 s ago")
         shown("Answered 14:36:50")
@@ -291,6 +301,155 @@ class AlarmScreensTest {
         compose.capture("D5")
         shown("TAYLOR 5190 is also responding")
         shown("2 responding: you, TAYLOR 5190")
+    }
+
+    @Test
+    fun `D3 on the map shows only the officer, in red`() {
+        where = where.copy(places = officer(8), mine = here)
+        withMap("D3-map") { AlarmPage.One(alarm("b", "JONES", responders = listOf(taylor)), telling = false) }
+        assertEquals(listOf("JONES 3307" to Tokens.StatusEmergency), drawn())
+        shown("JONES 3307 needs help")
+        shown("Raised 14:36:08")
+        shown("8 S AGO")
+        shown("Within 48 m")
+        shown("1 responding: TAYLOR 5190")
+        for (word in listOf("km", "away", "You")) absent(word)
+        compose.onNodeWithText("Acknowledge and respond").assertIsDisplayed().performClick()
+        assertEquals(listOf("ack b"), did)
+    }
+
+    @Test
+    fun `D4, D5 and D6 on the map show both officers, and an old position with its age`() {
+        where = where.copy(places = officer(3), mine = here)
+        var alarm by mutableStateOf(answered.alarm)
+        withMap("D4-map") { AlarmPage.One(alarm, false) }
+        assertEquals(listOf("JONES 3307" to Tokens.StatusEmergency, "You" to Tokens.StatusActive), drawn())
+        shown("1.9 km away")
+        shown("In a straight line")
+        shown("3 S AGO")
+        shown("1 responding: you")
+        alarm = alarm.copy(responders = alarm.responders + taylor)
+        compose.capture("D5-map")
+        shown("TAYLOR 5190 is also responding")
+        alarm = answered.alarm
+        where = where.copy(now = 145_000, mine = here.copy(at = 145_000))
+        compose.capture("D6-map")
+        assertEquals(listOf("48 s", null), pins.map { it.old })
+        shown("Position is 48 s old")
+        shown("1.9 km to last position")
+        compose.onNodeWithText("Open in Google Maps").assertIsDisplayed()
+        where = where.copy(now = 190_000)
+        compose.waitForIdle()
+        assertEquals("not where this phone used to be", listOf("JONES 3307"), pins.map { it.name })
+    }
+
+    @Test
+    fun `C6 on the map shows you and everyone coming, and nothing red`() {
+        val own = Own.Active(alarm("m", "SMITH", "p", responders = listOf(jones, taylor)))
+        where = where.copy(places = mapOf("m" to Places(Fix(0.01, 0.0717, 12f, 98_000), mapOf("3307" to Coming(1_900, 96_000, Fix(0.0271, 0.0717, 9f, 97_000))))))
+        withMap("C6-map") { AlarmPage.Mine(own) }
+        assertEquals(listOf("You" to Tokens.AccentLight, "JONES 3307" to Tokens.StatusActive), drawn())
+        shown("1.9 km, 4 s ago")
+        shown("Answered 14:36:50")
+        shown("Colleagues can see where you are")
+        compose.onNodeWithText("Cancel alarm").assertIsDisplayed()
+        pass(40)
+        assertEquals(listOf("42 s", "43 s"), pins.map { it.old })
+    }
+
+    private fun withRoute(way: Way, foundAt: Long = 98_000) { where = where.copy(places = mapOf("b" to where.places["b"]!!.copy(route = MyRoute(way, "??_}@?", foundAt)))) }
+
+    @Test
+    fun `D4 and D6 show the arrival time and the distance by road, and without a route the straight line again`() {
+        where = where.copy(places = officer(3), mine = here)
+        withRoute(Way(360, 2_340, walk = false))
+        withMap("D4-route") { answered }
+        assertEquals("??_}@?", line)
+        shown("6 min")
+        shown("2.3 km by the fastest route")
+        shown("Within 48 m")
+        shown("Powered by Google, ©")
+        for (word in listOf("straight line", "1.9 km", "on foot")) absent(word)
+        where = where.copy(now = 130_000, places = officer(18), mine = here.copy(at = 130_000))
+        withRoute(Way(360, 2_340, walk = false), foundAt = 128_000)
+        compose.capture("D6-route")
+        shown("6 min to last position")
+        where = where.copy(now = 219_000, mine = here.copy(at = 219_000))
+        compose.waitForIdle()
+        absent("6 min to last")
+        assertEquals("a route more than 90 seconds old", null, line)
+        shown("1.9 km to last position")
+        shown("In a straight line")
+        absent("Powered by")
+    }
+
+    @Test
+    fun `no route from where this phone used to be`() {
+        where = where.copy(places = officer(3), mine = null, allowed = false)
+        withRoute(Way(360, 2_340, walk = false))
+        withMap("D4-route-lost") { answered }
+        absent("6 min")
+        absent("fastest route")
+        assertEquals(null, line)
+        where = where.copy(mine = here.copy(at = where.now - 31_000))
+        compose.waitForIdle()
+        absent("6 min")
+    }
+
+    @Test
+    fun `another alarm gets a map of its own, so that it opens where that officer is`() {
+        where = where.copy(places = mapOf("b" to officer(3)["b"]!!, "c" to officer(3)["b"]!!), mine = here)
+        var page by mutableStateOf<AlarmPage>(answered)
+        var maps = 0
+        compose.show("map-again") { AlarmScreen(page, "4821", true, actions, where) { _, _, _ -> DisposableEffect(Unit) { maps++; onDispose {} } } }
+        compose.runOnIdle { page = AlarmPage.One(alarm("c", "TAYLOR", "q", responding = true), telling = false) }
+        compose.waitForIdle()
+        assertEquals(2, maps)
+    }
+
+    @Test
+    fun `on foot it says so, with the warning Google asks for`() {
+        where = where.copy(places = officer(3), mine = here)
+        withRoute(Way(200, 300, walk = true))
+        page("D4-walk", answered)
+        shown("4 min")
+        shown("300 m on foot")
+        shown("Google may not know every footpath.")
+    }
+
+    @Test
+    fun `C6 shows arrival times and distances by road`() {
+        val own = Own.Active(alarm("m", "SMITH", "p", responders = listOf(jones, taylor)))
+        val near = Fix(0.0271, 0.0717, 9f, 97_000)
+        where = where.copy(places = mapOf("m" to Places(Fix(0.01, 0.0717, 12f, 98_000), mapOf("3307" to Coming(1_900, 96_000, near, Way(360, 2_340, walk = false)), "5190" to Coming(200, 96_000, near, Way(200, 300, walk = true))))))
+        page("C6-route", AlarmPage.Mine(own))
+        shown("6 min, 2.3 km, 4 s ago")
+        shown("4 min on foot, 300 m, 4 s ago")
+        shown("Powered by Google, ©")
+        pass(40)
+        shown("Old position: 1.9 km, 44 s ago")
+        absent("6 min")
+        absent("Powered by")
+    }
+
+    @Test
+    fun `without any position there is no map to show`() {
+        var page: AlarmPage by mutableStateOf(answered)
+        withMap("D4-map-locating") { page }
+        shown("Locating JONES")
+        page = AlarmPage.Mine(Own.Active(alarm("m", "SMITH", "p", others = 2)))
+        compose.waitForIdle()
+        shown("Finding your position")
+        assertEquals(emptyList<Pin>(), pins)
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h600dp-480dpi", fontScale = 2f)
+    fun `large text on a short screen keeps the button and some of the map`() {
+        where = where.copy(places = officer(70), mine = here, allowed = false)
+        withMap("D4-map-large") { answered }
+        compose.onNodeWithText("Open in Google Maps").assertIsDisplayed()
+        compose.onAllNodesWithText("JONES 3307")[1].assertIsDisplayed()
     }
 
     @Test

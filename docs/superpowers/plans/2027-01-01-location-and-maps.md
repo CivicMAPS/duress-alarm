@@ -24,7 +24,7 @@ Those of the alarms plan still apply, except its "No location" line. In addition
 - No position is read, sent or stored without an active alarm.
 - Raising, acknowledging and cancelling never wait for a position, a map or a route, and work with all three unavailable.
 - The server keeps only the latest position per person, in an unlogged table. No trail, in any table, log or file.
-- Only the officer who raised an alarm sees responders' positions. Every signed-on officer sees the raising officer's. Administrators see none.
+- Only the officer who raised an alarm sees responders' positions. Every signed-on officer sees the raising officer's. Administrators see none. From Part C, accounts with the Control room role see both, for active alarms of their own client only.
 - Coordinates never appear in logs, errors, database notices, push messages, files on the phone, or test data of real places. Tests use points in the open ocean near 0, 0.
 - Age is counted from how old a fix was when sent, never by comparing two phones' clocks.
 - A position older than 30 seconds turns amber and keeps its last pin.
@@ -71,7 +71,7 @@ Over the live connection, all added beside the existing ones. Version 0.2.0 igno
 | Phone to server | `{ type: 'position', lat, lon, accuracy, age }`, metres and milliseconds |
 | Server to phone | `{ type: 'positions', alarms: [{ id, officer, responders, route }] }`, active alarms only |
 
-`officer`: `{ lat, lon, accuracy, age }` or null. `responders`: `[{ number, position, distance, seconds }]`, present only for the officer who raised that alarm. `route`: `{ seconds, metres, line }` for this phone's own way there, or null. `seconds` and `route` stay null until Part B.
+`officer`: `{ lat, lon, accuracy, age }` or null. `responders`: `[{ number, position, distance, seconds }]`, present only for the officer who raised that alarm. `route`: `{ seconds, metres, line, walk, age }` for this phone's own way there, or null. Since Part B a responder has `route: { seconds, metres, walk }` or null in place of `seconds`, which was always null.
 
 Sent at most once a second to each phone, and once on connecting. An alarm missing from the list has no positions.
 
@@ -195,9 +195,9 @@ Replaces "Location is not built yet in this copy" everywhere. Until Part B the s
 
 The map key is limited to this app's name and signing certificate. Today every test build is signed with a new key, so the map would refuse it. `test-key.sh` runs in the owner's CloudShell and prints one value to paste into the GitHub secret `TEST_SIGNING_KEY`, and the certificate fingerprint Google asks for. From then on a new test build also installs over the old one. This key signs only the test copy. The map key itself is the GitHub secret `MAPS_ANDROID_KEY`.
 
-- [ ] **Step 1: Write the failing tests:** pins are red for the officer, green for responders and light blue for "You" on the officer's own phone, with name and number; accuracy circles; the view fits all pins once and then leaves the officer's zoom alone; a screen reader hears who is where; no key, no Google services or no network shows the Part A page; a build without the secrets still succeeds and has no map.
-- [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run tests, lint and `check-apk.sh`,** which now also fails if a key is in a build that should have none. Expected: PASS.
-- [ ] **Step 5: Commit** "Alarm map".
+- [x] **Step 1: Write the failing tests:** pins are red for the officer, green for responders and light gold for "You", as in the approved drawing, on the officer's own phone, with name and number; accuracy circles; the view fits all pins once and then leaves the officer's zoom alone; a screen reader hears who is where; no key, no Google services or no network shows the Part A page; a build without the secrets still succeeds and has no map.
+- [x] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run tests, lint and `check-apk.sh`,** which now also fails if a key is in a build that should have none. Expected: PASS.
+- [x] **Step 5: Commit** "Alarm map".
 
 ### Task 6: Routes and arrival times
 
@@ -205,13 +205,34 @@ The map key is limited to this app's name and signing certificate. Today every t
 
 **Interfaces – produces:** `type Router = (from: Point, to: Point, walk: boolean) => Promise<Route | null>`.
 
-Request: `POST https://routes.googleapis.com/directions/v2:computeRoutes`, `travelMode` `DRIVE` with `TRAFFIC_AWARE`, or `WALK`; field mask `routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline`; 5-second limit. Results live in memory only. Each responder's route is asked for at most every 30 seconds, by one server copy, held by a database advisory lock. The key is a secret in AWS Secrets Manager, limited to the Routes API, with a daily cap set at Google. The owner enters it in the AWS console.
+Request: `POST https://routes.googleapis.com/directions/v2:computeRoutes`, `travelMode` `DRIVE` with `TRAFFIC_AWARE`, or `WALK`; field mask `routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline`; 5-second limit. Each responder's route is asked for at most every 30 seconds, by one server copy. Results are kept in an unlogged table, `routes`, like positions: live has two servers, and each must show the route the other one found. The row also says when it was last asked for, so no advisory lock is needed. Ending the alarm deletes it, and nothing older than 90 seconds is shown. (The plan first said memory only.) The key is a secret in AWS Secrets Manager, limited to the Routes API, with a daily cap set at Google. The owner enters it in the AWS console.
 
-- [ ] **Step 1: Write the failing tests:** two server copies make one request per responder per 30 seconds; nothing is asked once the alarm has ended, and an answer that arrives later is dropped; walking is asked for only within 1 km; no key, a refusal, a timeout and an empty answer all leave positions and distances working and log no coordinate; 10 failures in a row pause requests for a minute; C5 says "6 min away", C6 and D4 show minutes and road distance, D6 says "6 min to last position", and without a route the straight-line distance returns.
-- [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run every server, AWS and app check.** Expected: PASS.
-- [ ] **Step 5: Commit** "Routes and arrival times".
+- [x] **Step 1: Write the failing tests:** two server copies make one request per responder per 30 seconds; nothing is asked once the alarm has ended, and an answer that arrives later is dropped; walking is asked for only within 1 km; no key, a refusal, a timeout and an empty answer all leave positions and distances working and log no coordinate; 10 failures in a row pause requests for a minute; C5 says "6 min away", C6 and D4 show minutes and road distance, D6 says "6 min to last position", and without a route the straight-line distance returns.
+- [x] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run every server, AWS and app check.** Expected: PASS.
+- [x] **Step 5: Commit** "Routes and arrival times".
 
 ---
+
+## Part C: the control room's map
+
+Added by the owner on 1/1/2027, after Part B and in its own PR, with the owner's limit: do not drift from the phone app, and add no workforce features. It is the map of an active alarm on the page that exists already, for one new role. Nothing in the phone app waits for it or depends on it.
+
+### Task 8: Control room role and map
+
+Starts only when the owner has approved the drawn screen, and has made a third Google key for the web page, limited to its address.
+
+**What is built**
+
+- A third role, `control_room`. It signs in like an administrator, second factor included, and opens the Alarms page only: no accounts, phones, settings or records. An administrator creates it on the page that creates the other accounts.
+- On each active alarm, a map with the officer, the responders, names and the age of each position, and the distances and arrival times Part B has already worked out. No route is asked for because of this page.
+- The Close button that is there today.
+
+**What is not built:** officers' positions without an alarm, patrol or shift views, tracking, history or replay, messages, assigning or dispatching officers, reports, and a "respond" button. Administrators still get no map. Anything further needs the owner's request.
+
+- [ ] **Step 1: Draw the screen** in `docs/design`, and wait for the owner's approval.
+- [ ] **Step 2: Write the failing tests:** the control room account gets positions for active alarms of its own client, and none once the alarm has ended; an administrator and another client's control room get none; the role is refused every other administrator request; over 30 seconds a position is amber; without a map key or with Google away the list, distances and Close still work; the page keeps no position after the end; no coordinate reaches a log.
+- [ ] **Step 3: Run.** Expected: FAIL. **Step 4: Implement. Step 5: Run every server, page and AWS check.** Expected: PASS.
+- [ ] **Step 6: Commit** "Control room map". Then the review, checks and PR steps of Task 7.
 
 ### Task 7: Proof
 
@@ -233,4 +254,4 @@ Run it after Part A, and again after Part B.
 
 ## Not in this plan
 
-Spoken or turn-by-turn directions inside the app, maps without signal, and any map for administrators: the design leaves them out. Push alerts, app updates and the PlateWatch link have plans of their own.
+Spoken or turn-by-turn directions inside the app, and maps without signal: the design leaves them out. Push alerts, app updates and the PlateWatch link have plans of their own.

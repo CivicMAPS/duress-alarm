@@ -7,14 +7,25 @@ import android.location.Location
 import androidx.core.net.toUri
 import com.civicmaps.duress.alarm.DeskState
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 
-/** How far away a responder is in a straight line. [at] is when the older of the two positions was taken. */
-data class Coming(val metres: Int, val at: Long)
+/** The fastest way to the officer, by road or on foot. */
+@Serializable
+data class Way(val seconds: Int, val metres: Int, val walk: Boolean)
 
-/** What this phone may know about one alarm: where the [officer] is, and for that officer how far away each responder is, by number. */
-data class Places(val officer: Fix? = null, val coming: Map<String, Coming> = emptyMap()) {
+/** This phone's own [way] there, found [at]. [line] is for the map. */
+data class MyRoute(val way: Way, val line: String, val at: Long) {
+    /** A position must never reach a log or a crash report. */
+    override fun toString() = "MyRoute"
+}
+
+/** A responder at [fix], and how far away in a straight line. [at] is when the older of the two positions was taken. */
+data class Coming(val metres: Int, val at: Long, val fix: Fix, val way: Way? = null)
+
+/** What this phone may know about one alarm: where the [officer] is, its own [route] there, and for that officer how far away each responder is, by number. */
+data class Places(val officer: Fix? = null, val coming: Map<String, Coming> = emptyMap(), val route: MyRoute? = null) {
     /** A position must never reach a log or a crash report. */
     override fun toString() = "Places"
 }
@@ -27,18 +38,21 @@ class PositionNews(private val alarms: List<OfAlarm>) {
     }
 
     @Serializable
-    class OfResponder(val number: String, val position: Sent? = null, val distance: Double? = null)
+    class OfResponder(val number: String, val position: Sent? = null, val distance: Double? = null, val route: Way? = null)
 
     @Serializable
-    class OfAlarm(val id: String, val officer: Sent? = null, val responders: List<OfResponder> = emptyList())
+    class OfRoute(val seconds: Int, val metres: Int, val walk: Boolean, val line: String, val age: Long)
+
+    @Serializable
+    class OfAlarm(val id: String, val officer: Sent? = null, val responders: List<OfResponder> = emptyList(), val route: OfRoute? = null)
 
     /** Ages become times of this phone's own, so that they keep counting without a connection. */
     fun places(now: Long): Map<String, Places> = alarms.associate { a ->
         val coming = a.responders.mapNotNull { r ->
             if (a.officer == null || r.position == null || r.distance == null) null
-            else r.number to Coming(r.distance.roundToInt(), now - maxOf(a.officer.age, r.position.age))
+            else r.number to Coming(r.distance.roundToInt(), now - maxOf(a.officer.age, r.position.age), r.position.at(now), r.route)
         }
-        a.id to Places(a.officer?.at(now), coming.toMap())
+        a.id to Places(a.officer?.at(now), coming.toMap(), a.route?.run { MyRoute(Way(seconds, metres, walk), line, now - age) })
     }
 }
 
@@ -56,6 +70,9 @@ fun Map<String, Places>.withoutEnded(state: DeskState): Map<String, Places> {
 
 const val OLD_MS = 30_000L
 
+/** As on the server: a route outlives two failures to find a newer one. */
+const val ROUTE_OLD_MS = 90_000L
+
 fun metres(from: Fix, to: Fix): Int = FloatArray(1).also { Location.distanceBetween(from.lat, from.lon, to.lat, to.lon, it) }[0].roundToInt()
 
 fun distance(metres: Int): String {
@@ -65,6 +82,15 @@ fun distance(metres: Int): String {
         tens < 1_000 -> "$tens m"
         metres < 100_000 -> String.format(Locale.ROOT, "%.1f km", metres / 1_000.0)
         else -> "${(metres / 1_000.0).roundToInt()} km"
+    }
+}
+
+fun minutes(seconds: Int): String {
+    val all = ceil(seconds / 60.0).toInt().coerceAtLeast(1)
+    return when {
+        all < 60 -> "$all min"
+        all % 60 == 0 -> "${all / 60} h"
+        else -> "${all / 60} h ${all % 60} min"
     }
 }
 

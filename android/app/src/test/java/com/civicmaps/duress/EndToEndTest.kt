@@ -14,6 +14,7 @@ import com.civicmaps.duress.live.Connection
 import com.civicmaps.duress.live.LiveClient
 import com.civicmaps.duress.location.Fix
 import com.civicmaps.duress.location.Places
+import com.civicmaps.duress.location.Way
 import com.civicmaps.duress.session.Api
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.PasswordResult
@@ -162,6 +163,10 @@ class EndToEndTest {
                     assertEquals(0.0717, jones.places(sent.alarm.id) { it.officer?.lat == 0.01 }.officer!!.lon, 0.0)
                     jones.at(0.02)
                     assertEquals(1_110.0, smith.places(sent.alarm.id) { "3307" in it.coming }.coming.getValue("3307").metres.toDouble(), 10.0)
+                    val way = Way(360, 1_400, walk = false)
+                    assertEquals("the way there, for the map", way to "??_ibE_ibE", jones.places(sent.alarm.id) { it.route != null }.route!!.run { this.way to line })
+                    assertEquals(way, smith.places(sent.alarm.id) { it.coming["3307"]?.way != null }.coming.getValue("3307").way)
+                    assertEquals("1", look("routes"))
                     smith.at(0.019)
                     jones.places(sent.alarm.id) { it.officer?.lat == 0.019 }
                     smith.places(sent.alarm.id) { it.coming["3307"]!!.metres < 200 }
@@ -183,7 +188,7 @@ class EndToEndTest {
                     assertEquals(Outcome.ThreatResolved, smith.desk { it.own == null }.ended?.outcome)
                     jones.desk { s -> s.others.single().outcome == Outcome.ThreatResolved }
                     for (phone in listOf(smith, jones)) phone.places.first { it.isEmpty() }
-                    while (look("positions") != "0") delay(50)
+                    while (look("positions") != "0" || look("routes") != "0") delay(50)
                     smith.desk.seen()
 
                     // Raised while it is away.
