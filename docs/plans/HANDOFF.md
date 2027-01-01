@@ -7,7 +7,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Design approved by the owner on 31/12/2026: `docs/superpowers/specs/2026-12-31-duress-alarm-design.md`.
 - Screens: all 36 are drawn in `docs/design/index.html`, approved by the owner on 31/12/2026.
 - **Alarms: `docs/superpowers/plans/2027-01-01-alarms.md`, approved by the owner on 1/1/2027. Built and merged (PR #9) on 1/1/2027.** The owner merged it without Codex this once, because Codex had reached its usage limit. The owner started Deploy the same day. Next for the owner: install 0.2.0, then `docs/testing/alarms.md`.
-- **Location and maps: `docs/superpowers/plans/2027-01-01-location-and-maps.md`, waiting for the owner's approval.** Part A (positions and distance) needs no map supplier. Part B (map and arrival times) waits for an answer on Google's terms.
+- **Location and maps: `docs/superpowers/plans/2027-01-01-location-and-maps.md`, being built since 1/1/2027, on PR #10.** Part A (positions and distance) first, then Part B (map and arrival times).
 - Accounts and readiness (`docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`) is built, merged and running on the test server. See the table below.
 - Phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`. One short round is left.
 - PR #1 (trial, design, screens, plan) merged on 31/12/2026. PR #2 (accounts, administrator page, phone readiness) merged the same day. Work continues on the same branch name, `claude/fervent-faraday-xv0iqv`, in a new PR each time.
@@ -63,11 +63,13 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Every primary feature works on its own. Linking to PlateWatch's Code 1 is an optional switch, off by default (owner, 31/12/2026), so products can be licensed alone or as a suite. Details in the design under "On its own, or with PlateWatch".
 - Clients are kept apart from the first version, one schema per client as in PlateWatch (author's call, told to the owner 31/12/2026).
 - No separate help button on the locked red page: two alarms at the same time are very unlikely (owner, 1/1/2027).
+- Google Maps may be used for this app: the owner's legal team confirmed it with Google (owner, 1/1/2027). The owner keeps the written answer.
+- Location is allowed in the personal profile on phones the organisation owns (owner, 1/1/2027). Not on officers' own phones.
 
 ## Waiting on the owner
 
 - The rest of the phone test (`docs/testing/accounts-and-readiness.md`). Setup and sign-on passed on the owner's S26 Ultra on 1/1/2027, and the administrator page showed the phone as READY. Nothing reported yet on overnight, restart, lost signal or a second phone.
-- For location: approval of the plan, confirmation that policy allows location in the personal profile, and a written answer on whether Google's terms allow this use ("High Risk Activities"). Only then the Google keys. For push alerts: a free Firebase project.
+- For the map: two Google keys and a test signing key. Steps come with Task 5 of the location plan. For push alerts: a free Firebase project.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.
 - One S26 Ultra for the trial, and later a second.

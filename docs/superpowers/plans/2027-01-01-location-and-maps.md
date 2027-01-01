@@ -13,7 +13,7 @@
 ## Two parts
 
 - **Part A, Tasks 1 to 4:** positions, straight-line distance and age. Needs no map supplier, key or cost, and is useful by itself.
-- **Part B, Tasks 5 and 6:** the map, routes and arrival times. Starts only when the owner has settled the supplier (see "Supplier" below).
+- **Part B, Tasks 5 and 6:** the map, routes and arrival times. The supplier is Google (see "Supplier" below).
 
 Task 7 proves whatever has been built. Part A can be released before Part B.
 
@@ -58,7 +58,7 @@ Checked on 1/1/2027. The design chose Google Maps. Two points were not known the
 | Live traffic | Yes | Yes | No, so arrival times are rougher |
 | Cost | Map in the app is free. Routes with traffic: 5,000 a month free, then US$10 per 1,000 | Per map tile and route | No fee per use, but another part to run and map data to refresh |
 
-Whether a duress alarm falls under the first row is for Google, or the owner's legal adviser, to answer in writing. **Part B is written for Google and does not start before that answer.** If the answer is no, Tasks 5 and 6 are rewritten for the open map. Nothing in Part A changes.
+Whether a duress alarm falls under the first row is for Google, or the owner's legal adviser, to answer in writing. **Answered on 1/1/2027:** the owner's legal team confirmed with Google that Google Maps can be used for a duress alarm. The supplier is Google.
 
 Cost example: 5 responders in a 15-minute alarm make about 150 route requests, so the free amount covers about 33 such alarms a month. After that each costs about US$1.50. Walking requests within 1 km add a little. The free amount is shared with anything else on the same Google billing account.
 
@@ -185,7 +185,7 @@ Replaces "Location is not built yet in this copy" everywhere. Until Part B the s
 
 ---
 
-## Part B (after the supplier is settled)
+## Part B
 
 ### Task 5: Map, D3 to D6 and C6
 
@@ -228,8 +228,8 @@ Run it after Part A, and again after Part B.
 
 ## Needed from the owner
 
-- **Before officers use Part A, not before building it:** confirmation that policy allows location in the personal profile.
-- **Before Part B:** the answer on Google's terms, then two Google keys (one for the app's map, one for routes) and the test signing key. Step-by-step instructions come with Task 5.
+- **Settled on 1/1/2027:** policy allows location in the personal profile on phones the organisation owns.
+- **For Part B:** two Google keys (one for the app's map, one for routes) and the test signing key. Step-by-step instructions come with Task 5.
 
 ## Not in this plan
 
