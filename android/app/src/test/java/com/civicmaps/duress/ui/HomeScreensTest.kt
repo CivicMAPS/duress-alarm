@@ -36,18 +36,18 @@ class HomeScreensTest {
         compose.show(name) { HomeScreen(session, state, connection, now = 5_000, actions = actions, confirmSignOff = confirming) }
 
     @Test
-    fun `B1 setup complete does not claim to be ready`() {
-        home("B1", HomeState.SetupComplete)
-        compose.onNodeWithText("Setup complete").assertIsDisplayed()
-        compose.onNodeWithText("Alarms are not built yet in this copy. Keep using your radio.").assertIsDisplayed()
+    fun `B1 ready, and the test copy still says to use the radio`() {
+        home("B1", HomeState.Ready)
+        compose.onNodeWithText("Ready").assertIsDisplayed()
+        compose.onNodeWithText("This phone can send and receive alarms").assertIsDisplayed()
+        compose.onNodeWithText("Test copy. Keep using your radio.").assertIsDisplayed()
         compose.onNodeWithText("Live, checked 5 s ago").assertIsDisplayed()
-        assertEquals(0, compose.onAllNodesWithText("Ready").fetchSemanticsNodes().size)
     }
 
     @Test
     fun `B2 not ready names the problem and offers the fix`() {
         home("B2", HomeState.NotReady(listOf(Problem.Off(SetupItem.DoNotDisturb))))
-        compose.onNodeWithText("Do Not Disturb access is off").assertIsDisplayed()
+        compose.onNodeWithText("Do Not Disturb can block alarms").assertIsDisplayed()
         compose.onNodeWithText("Fix now").performClick()
         assertEquals(listOf("fix 1"), did)
     }
@@ -61,7 +61,7 @@ class HomeScreensTest {
 
     @Test
     fun `B3 signing off asks first`() {
-        home("B1-before-B3", HomeState.SetupComplete)
+        home("B1-before-B3", HomeState.Ready)
         compose.onNodeWithText("Sign off").performClick()
         compose.onNodeWithText("Sign off?").assertIsDisplayed()
         assertEquals(emptyList<String>(), did)
@@ -93,9 +93,13 @@ class HomeScreensTest {
     }
 
     @Test
-    fun `E1 settings leave out what is not built`() {
-        compose.show("E1") { SettingsScreen(session, SetupItem.entries.associateWith { true }, "0.1.0", oldApp = false, onPassword = {}, onSetup = {}, onBack = {}) }
+    fun `E1 settings`() {
+        var moved = 0
+        var tested = 0
+        compose.show("E1") { SettingsScreen(session, SetupItem.entries.associateWith { true }, "0.1.0", oldApp = false, onPassword = {}, onSiren = { tested++ }, onButton = { moved++ }, onSetup = {}, onBack = {}) }
         compose.onNodeWithText("All 8 checks passed").assertIsDisplayed()
-        assertEquals(0, compose.onAllNodesWithText("siren", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+        compose.onNodeWithText("SOS button position").performClick()
+        compose.onNodeWithText("Test siren and vibration").performClick()
+        assertEquals(1 to 1, moved to tested)
     }
 }

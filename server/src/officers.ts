@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify';
+import { hasActiveAlarm } from './alarms.ts';
 import { record } from './audit.ts';
 import { findClientByCode, type ClientDb } from './clients.ts';
 import { tx, type Database, type Queryable } from './db.ts';
@@ -98,7 +99,11 @@ export async function requireOfficer(db: Database, req: FastifyRequest): Promise
 
 export async function signOff(db: Database, req: FastifyRequest): Promise<void> {
   const { client, row } = await findSession(db, req);
-  await client.pool.query("update sessions set ended_at = now(), ended_reason = 'signed_off' where id = $1 and ended_at is null", [row.session_id]);
+  await tx(client.pool, async (c) => {
+    // Colleagues are responding, so this phone must stay able to hear them and to cancel.
+    if (!row.ended_at && await hasActiveAlarm(c, row.id)) throw new Refusal(409, 'own_alarm');
+    await c.query("update sessions set ended_at = now(), ended_reason = 'signed_off' where id = $1 and ended_at is null", [row.session_id]);
+  });
 }
 
 export async function changePassword(s: OfficerSession, limits: Limits, address: string, password: string, next: string): Promise<void> {

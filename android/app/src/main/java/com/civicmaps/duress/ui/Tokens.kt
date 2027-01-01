@@ -24,6 +24,7 @@ object Tokens {
     val SurfaceRaised = token("--civic-surface-raised", 0xF7F8FA)
     val SurfaceSunken = token("--civic-surface-sunken", 0xECEEF2)
     val StatusEmergency = token("--status-emergency", 0xDC2626)
+    val StatusEmergencyDeep = token("--status-emergency-deep", 0x991B1B)
     val StatusEmergencyText = token("--status-emergency-text", 0x991B1B)
     val StatusEmergencyBg = token("--status-emergency-bg", 0xFEF2F2)
     val StatusEmergencyBorder = token("--status-emergency-border", 0xFECACA)

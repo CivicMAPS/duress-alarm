@@ -136,7 +136,7 @@ officer if something is switched off, and shows the status to administrators.
 | Volume-down x3 | None: a media session receives the keys |
 | Position during an alarm | Precise location, "Allow all the time" |
 | Alerts and full-screen alarm | Notifications, full-screen notifications |
-| Siren while in the background | Exact alarms, Do Not Disturb access |
+| Siren while in the background | Exact alarms. Do Not Disturb must allow alarms, and its access permission lets the app check |
 | Staying alive | Unrestricted battery use, Samsung "never sleeping" list |
 | Updates | Install unknown apps, for this app |
 

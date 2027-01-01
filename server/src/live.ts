@@ -1,12 +1,14 @@
 import type pg from 'pg';
 import type { WebSocket } from 'ws';
+import { readAlarms, viewFor } from './alarms.ts';
 import type { Config } from './config.ts';
+import type { ClientDb } from './clients.ts';
 import type { Database, Queryable } from './db.ts';
 import { minAppVersion, type OfficerSession } from './officers.ts';
 import { saveReadiness } from './readiness.ts';
 
 const CHANNEL = 'duress';
-type Notice = { kind: 'ended'; sessionId: string } | { kind: 'settings'; clientId: string };
+type Notice = { kind: 'ended'; sessionId: string } | { kind: 'settings' | 'alarms'; clientId: string };
 
 /** Tell every server copy about a change. Sent when the surrounding transaction commits. Ids only. */
 export async function notify(q: Queryable, notice: Notice): Promise<void> {
@@ -14,6 +16,8 @@ export async function notify(q: Queryable, notice: Notice): Promise<void> {
 }
 
 interface Phone { socket: WebSocket; session: OfficerSession; missed: number; savedAt: number }
+/** Phones of one client waiting for the list of alarms. */
+interface Waiting { db: ClientDb; everyone: boolean; phones: Set<Phone> }
 
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
@@ -22,6 +26,7 @@ export class Live {
   #db: Database;
   #config: Config;
   #phones = new Map<string, Set<Phone>>();
+  #waiting = new Map<string, Waiting>();
   #listener: pg.Client | undefined;
   #timer: NodeJS.Timeout | undefined;
   #stopped = false;
@@ -66,6 +71,7 @@ export class Live {
     this.#send(phone, { type: 'hello', minAppVersion: await minAppVersion(session.db) });
     // The session may have ended between checking the token and joining the list above.
     await this.#recheck(session.sessionId);
+    this.#tellAlarms(session.db, phone);
   }
 
   #send(phone: Phone, message: object): void {
@@ -80,8 +86,10 @@ export class Live {
       && setup && typeof setup === 'object' && Object.values(setup).every((v) => typeof v === 'boolean');
     if (!fine) return phone.socket.close(1008);
     const at = await saveReadiness(phone.session.db, phone.session.sessionId, setup, m.appVersion);
-    if (at) this.#send(phone, { type: 'heard', at: at.toISOString() });
-    else await this.#recheck(phone.session.sessionId);
+    if (at) {
+      this.#send(phone, { type: 'heard', at: at.toISOString() });
+      this.#tellAlarms(phone.session.db, phone);
+    } else await this.#recheck(phone.session.sessionId);
   }
 
   /**
@@ -106,6 +114,45 @@ export class Live {
     }
   }
 
+  /**
+   * Send the current alarms to one phone, or to all of a client's phones. Only one read runs at a
+   * time for each client, so lists go out in order, and phones that ask meanwhile share the next one.
+   */
+  #tellAlarms(db: ClientDb, only?: Phone): void {
+    const id = db.client.id;
+    const waiting = this.#waiting.get(id);
+    const w = waiting ?? { db, everyone: false, phones: new Set<Phone>() };
+    if (only) w.phones.add(only);
+    else w.everyone = true;
+    if (waiting) return;
+    this.#waiting.set(id, w);
+    void this.#sendAlarms(id, w);
+  }
+
+  async #sendAlarms(clientId: string, w: Waiting): Promise<void> {
+    while (!this.#stopped && (w.everyone || w.phones.size)) {
+      const { everyone, phones } = w;
+      w.everyone = false;
+      w.phones = new Set();
+      try {
+        const { revision, alarms } = await readAlarms(w.db);
+        for (const p of everyone ? this.#phonesOf(clientId) : phones) {
+          this.#send(p, { type: 'alarms', revision, alarms: alarms.map((a) => viewFor(a, p.session.officer.id)) });
+        }
+      } catch (e) {
+        this.#config.log(`error live ${(e as Error).name}`);
+        w.everyone ||= everyone;
+        for (const p of phones) if (p.socket.readyState === p.socket.OPEN) w.phones.add(p);
+        await new Promise((r) => { setTimeout(r, 500).unref(); });
+      }
+    }
+    this.#waiting.delete(clientId);
+  }
+
+  #phonesOf(clientId: string): Phone[] {
+    return [...this.#phones.values()].flatMap((s) => [...s]).filter((p) => p.session.db.client.id === clientId);
+  }
+
   async #settings(clientId?: string): Promise<void> {
     const versions = new Map<string, string>();
     for (const phones of [...this.#phones.values()]) for (const p of phones) {
@@ -128,7 +175,10 @@ export class Live {
     c.on('end', lost);
     c.on('notification', (n) => {
       const notice = JSON.parse(n.payload ?? '{}') as Notice;
-      this.#quietly(notice.kind === 'ended' ? this.#recheck(notice.sessionId) : this.#settings(notice.clientId));
+      if (notice.kind === 'alarms') {
+        const db = this.#phonesOf(notice.clientId)[0]?.session.db;
+        if (db) this.#tellAlarms(db);
+      } else this.#quietly(notice.kind === 'ended' ? this.#recheck(notice.sessionId) : this.#settings(notice.clientId));
     });
     try {
       await c.query(`listen ${CHANNEL}`);
@@ -149,7 +199,8 @@ export class Live {
       try {
         if (this.#stopped) return;
         if (!this.#listener) await this.#listen();
-        // Notices sent while the connection was down are gone, so look at everything again.
+        // Notices sent while the connection was down are gone, so look at everything again. Alarms first.
+        for (const db of new Map([...this.#phones.values()].flatMap((s) => [...s]).map((p) => [p.session.db.client.id, p.session.db])).values()) this.#tellAlarms(db);
         for (const id of [...this.#phones.keys()]) await this.#recheck(id);
         await this.#settings();
         if (!this.#listener) next = 100; // Lost again meanwhile.

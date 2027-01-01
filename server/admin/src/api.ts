@@ -6,6 +6,15 @@ export interface PhoneRow { id: string; lastName: string; number: string; status
 export interface Phone extends PhoneRow { email: string; disabled: boolean }
 export interface PhoneList { counts: Record<Status, number>; total: number; rows: PhoneRow[] }
 export interface Administrator { id: string; name: string; email: string; signInSetUp: boolean; disabled: boolean }
+export type Outcome = 'threat_resolved' | 'false_alarm' | 'activated_in_error' | 'closed_by_administrator';
+export interface Alarm {
+  id: string; lastName: string; number: string; raisedAt: string; raisedBy: 'button' | 'volume'; endedAt: string | null; outcome: Outcome | null; endedBy: string | null;
+  responders: { lastName: string; number: string; at: string }[]; phone: { status: Status; heardAt: string | null } | null;
+}
+export interface RecordList {
+  total: number;
+  rows: { id: string; lastName: string; number: string; raisedAt: string; endedAt: string; outcome: Outcome; endedBy: string; note: string | null; responders: number }[];
+}
 export interface Settings { minAppVersion: string; recoveryName: string | null; recoveryContact: string | null; licensedPlateWatch: boolean }
 
 export class ApiError extends Error {
@@ -95,3 +104,4 @@ export function useLive<T>(path: string, keep = false) {
   const problem = failed?.path === path ? failed.code : undefined;
   return { data: current?.data, shown: current?.path, readAt: current?.at ?? 0, problem, staleSince: current && (problem || now - current.got > OLD_MS) ? current.at : undefined, reload: () => load(false) };
 }
+export type LiveData<T> = ReturnType<typeof useLive<T>>;

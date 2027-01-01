@@ -1,6 +1,14 @@
 package com.civicmaps.duress.live
 
+import com.civicmaps.duress.alarm.shouldSound
+import com.civicmaps.duress.alarm.Place
+import com.civicmaps.duress.alarm.Outcome
+import com.civicmaps.duress.alarm.ButtonPlace
+import com.civicmaps.duress.alarm.BannerView
+import android.view.WindowManager
+import android.view.View
 import org.robolectric.shadows.ShadowNetwork
+import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowPowerManager
 import org.robolectric.shadows.ShadowSystemClock
 import android.os.SystemClock
@@ -9,11 +17,20 @@ import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
+import android.os.VibratorManager
 import com.civicmaps.duress.DuressApp
+import com.civicmaps.duress.alarm.AlarmNews
+import com.civicmaps.duress.alarm.Responder
+import com.civicmaps.duress.alarm.SosView
+import com.civicmaps.duress.alarm.Trigger
+import com.civicmaps.duress.alarm.alarm
+import com.civicmaps.duress.alarm.overlays
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.Session
 import java.time.Duration
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -38,6 +55,10 @@ class LiveServiceTest {
 
     @Before fun signOn() = app.store.save(session)
 
+    @After fun endAlarm() {
+        app.desk.sessionEnded()
+    }
+
     private fun start(): ServiceController<LiveService> {
         val before = app.live.state.value
         ShadowSystemClock.advanceBy(Duration.ofMillis(1))
@@ -55,6 +76,9 @@ class LiveServiceTest {
 
     private fun afterCheck() = ShadowLooper.idleMainLooper(66, java.util.concurrent.TimeUnit.SECONDS)
     private fun title(id: Int): String? = notices.getNotification(id)?.extras?.getString(Notification.EXTRA_TITLE)
+
+    @Test
+    fun `no test can reach a real server`() = assertEquals("localhost", app.server.host)
 
     @Test
     fun `nobody signed on starts nothing`() {
@@ -168,5 +192,170 @@ class LiveServiceTest {
         val alarm = alarms.scheduledAlarms.single()
         assertEquals(AlarmManager.ELAPSED_REALTIME_WAKEUP, alarm.type)
         assertTrue(alarm.triggerAtMs - SystemClock.elapsedRealtime() in 1..15 * 60_000L)
+    }
+
+    private fun text(id: Int): String? = notices.getNotification(id)?.extras?.getString(Notification.EXTRA_TEXT)
+
+    @Test
+    fun `the SOS button is there while signed on and gone after`() {
+        ShadowSettings.setCanDrawOverlays(true)
+        start()
+        assertTrue(overlays().any { it is SosView })
+        app.store.clear(EndReason.SignedOff)
+        ShadowLooper.idleMainLooper()
+        assertTrue(overlays().isEmpty())
+    }
+
+    @Test
+    fun `an alarm keeps the phone awake until it is sent, and its notification opens it without naming anyone`() {
+        val service = start()
+        app.desk.raise(Trigger.Button)
+        ShadowLooper.idleMainLooper()
+        assertEquals("Your alarm is not sent yet", title(Notices.RUNNING))
+        assertEquals("Still trying. Use your radio if you can.", text(Notices.RUNNING))
+        assertTrue(service.get().awakeForAlarm)
+        app.desk.sessionEnded()
+        app.desk.received(AlarmNews(1, listOf(alarm("a", "SMITH", "p", responders = listOf(Responder("JONES", "3307", "x"))))))
+        ShadowLooper.idleMainLooper()
+        assertEquals("Your alarm is active", title(Notices.RUNNING))
+        assertEquals("1 responding. Tap to see who is coming.", text(Notices.RUNNING))
+        val public = notices.getNotification(Notices.RUNNING).publicVersion
+        assertEquals("a locked phone must not show an alarm", "Signed on", public.extras.getString(Notification.EXTRA_TITLE))
+        assertFalse(service.get().awakeForAlarm)
+        app.desk.received(AlarmNews(2, emptyList()))
+        ShadowLooper.idleMainLooper()
+        assertEquals("Signed on", title(Notices.RUNNING))
+    }
+
+    @Test
+    fun `losing the session before the alarm was sent says so`() {
+        start()
+        app.desk.raise(Trigger.Button)
+        app.store.clear(EndReason.Replaced)
+        ShadowLooper.idleMainLooper()
+        assertEquals("Your alarm was not sent", title(Notices.NOT_SENT))
+        assertNull(app.desk.state.value.own)
+    }
+
+    @Test
+    fun `signing off is refused during your own alarm`() {
+        app.desk.raise(Trigger.Button)
+        app.signOff()
+        assertNotNull(app.store.current.value)
+    }
+
+    @Test
+    fun `a colleague's alarm sounds, keeps the phone awake, and ends with the session`() {
+        val vibrator = shadowOf(app.getSystemService(VibratorManager::class.java).defaultVibrator)
+        val service = start()
+        app.desk.received(AlarmNews(1, listOf(alarm("b"))))
+        ShadowLooper.idleMainLooper()
+        assertTrue(vibrator.isVibrating && service.get().awakeForAlarm)
+        app.store.clear(EndReason.Replaced)
+        ShadowLooper.idleMainLooper()
+        assertFalse(vibrator.isVibrating || service.get().awakeForAlarm)
+    }
+
+    @Test
+    fun `settings can test the siren`() {
+        val vibrator = shadowOf(app.getSystemService(VibratorManager::class.java).defaultVibrator)
+        val service = start()
+        LiveService.testSiren(app)
+        service.get().onStartCommand(generateSequence { shadowOf(app).nextStartedService }.last(), 0, 2)
+        assertTrue(vibrator.isVibrating)
+    }
+
+    @Test
+    fun `a change to Do Not Disturb is reported at once`() {
+        start()
+        generateSequence { shadowOf(app).nextStartedService }.toList()
+        for (change in listOf(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED, NotificationManager.ACTION_NOTIFICATION_POLICY_CHANGED, NotificationManager.ACTION_CONSOLIDATED_NOTIFICATION_POLICY_CHANGED)) {
+            app.sendBroadcast(Intent(change))
+            ShadowLooper.idleMainLooper()
+            assertEquals(change, LiveService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
+        }
+    }
+
+    @Test
+    fun `losing the session before a cancel was sent says the alarm may still be active`() {
+        start()
+        app.desk.received(AlarmNews(1, listOf(alarm("a", "SMITH", "p"))))
+        app.desk.cancel(Outcome.FalseAlarm)
+        app.store.clear(EndReason.Replaced)
+        ShadowLooper.idleMainLooper()
+        assertEquals("Your alarm may still be active", title(Notices.NOT_SENT))
+    }
+
+    @Test
+    fun `a colleague's siren starts with its vibration when your own alarm ends`() {
+        val vibrator = shadowOf(app.getSystemService(VibratorManager::class.java).defaultVibrator)
+        start()
+        for (outcome in listOf(Outcome.FalseAlarm, Outcome.ClosedByAdministrator)) {
+            app.desk.connected()
+            app.desk.received(AlarmNews(1, listOf(alarm("a", "SMITH", "p"), alarm("b"))))
+            ShadowLooper.idleMainLooper()
+            app.desk.received(AlarmNews(2, listOf(alarm("a", "SMITH", "p", ended = outcome), alarm("b"))))
+            ShadowLooper.idleMainLooper()
+            assertTrue(shouldSound(app.desk.state.value))
+            assertTrue("$outcome", vibrator.isVibrating)
+            assertEquals("the siren's, without end", 0, vibrator.repeat)
+        }
+    }
+
+    private fun press(service: LiveService, times: Int) = repeat(times) {
+        service.volumeKeys.onKey(-1)
+        service.volumeKeys.onKey(0)
+    }
+
+    private fun later(ms: Long) = ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+
+    @Test
+    fun `volume presses meant for a siren, or for a siren test, raise no alarm until 3 seconds after it stops`() {
+        val service = start().get()
+        LiveService.testSiren(app)
+        service.onStartCommand(generateSequence { shadowOf(app).nextStartedService }.last(), 0, 2)
+        press(service, 3)
+        assertNull("during a test", app.desk.state.value.own)
+        later(7_000)
+        app.desk.received(AlarmNews(1, listOf(alarm("b"))))
+        ShadowLooper.idleMainLooper()
+        press(service, 4)
+        app.desk.received(AlarmNews(2, emptyList()))
+        ShadowLooper.idleMainLooper()
+        press(service, 3)
+        later(2_500)
+        press(service, 3)
+        assertNull("just after it stopped", app.desk.state.value.own)
+        later(700)
+        press(service, 3)
+        assertNotNull("then they count again", app.desk.state.value.own)
+    }
+
+    @Test
+    fun `a notification left by a crash goes when its alarm is over`() {
+        Notices.channels(app)
+        Notices.alarm(app, alarm("b"), 0)
+        start()
+        assertNull(title(Notices.ALARM))
+    }
+
+    @Test
+    fun `the banner never covers the SOS button`() {
+        ShadowSettings.setCanDrawOverlays(true)
+        ButtonPlace(app).place = Place(0.5f, 0f)
+        start()
+        val button = overlays().first { it is SosView }.layoutParams as WindowManager.LayoutParams
+        assertEquals(0, button.y)
+        app.desk.received(AlarmNews(1, listOf(alarm("b"))))
+        ShadowLooper.idleMainLooper()
+        // What Android does once the banner is on screen.
+        val banner = overlays().first { it is BannerView }
+        banner.measure(View.MeasureSpec.makeMeasureSpec(1170, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        banner.layout(0, 0, banner.measuredWidth, banner.measuredHeight)
+        ShadowLooper.idleMainLooper()
+        assertTrue("${button.y} under ${banner.height}", banner.height > 0 && button.y >= banner.height)
+        app.desk.received(AlarmNews(2, emptyList()))
+        ShadowLooper.idleMainLooper()
+        assertEquals("back to its place", 0, button.y)
     }
 }

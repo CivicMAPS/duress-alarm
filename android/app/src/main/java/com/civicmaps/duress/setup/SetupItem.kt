@@ -54,10 +54,10 @@ enum class SetupItem(
         "Alarms and reminders are off", "The siren may not sound on this phone",
     ),
     DoNotDisturb(
-        "doNotDisturb", R.drawable.ic_volume_2, "Do Not Disturb access", "Siren when silenced",
-        "Sound the siren when silenced", "Without this, Do Not Disturb can silence a colleague's alarm.",
+        "doNotDisturb", R.drawable.ic_volume_2, "Do Not Disturb", "Siren when silenced",
+        "Sound the siren when silenced", "Do Not Disturb must let alarms through, and this app needs to check that it does.",
         "Find Duress in the list, then turn its switch on.",
-        "Do Not Disturb access is off", "The siren may not sound on this phone", canBeGrey = true,
+        "Do Not Disturb can block alarms", "The siren may not sound on this phone", canBeGrey = true,
     ),
     Battery(
         "battery", R.drawable.ic_battery_medium, "Unrestricted battery", "Keeps alarms arriving",

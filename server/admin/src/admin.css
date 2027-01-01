@@ -1,4 +1,4 @@
-/* Layout for the approved drawings F1 to F5 and F8 (docs/design). Colours come only from the design tokens. */
+/* Layout for the approved drawings F1 to F8 (docs/design). Colours come only from the design tokens. */
 * { box-sizing: border-box; }
 body { margin: 0; line-height: 1.4; }
 h1 { font-size: 28px; margin: 0; }
@@ -79,6 +79,13 @@ th { background: var(--civic-surface-sunken); font-size: 14px; height: 44px; }
 .sw { width: 52px; height: 30px; border: 0; border-radius: var(--radius-full); background: var(--civic-neutral-500); padding: 3px; }
 .sw::after { content: ''; display: block; width: 24px; height: 24px; border-radius: 50%; background: var(--civic-surface); }
 .state { width: 36px; }
+
+.count { margin-left: auto; min-width: 28px; padding: 2px 8px; border-radius: var(--radius-full); background: var(--status-emergency); color: var(--civic-surface); text-align: center; font-weight: 700; }
+.alarm { display: grid; gap: 18px; }
+.code1 { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 12px 24px; background: var(--status-emergency); color: var(--civic-surface); border-radius: var(--radius-md); font-size: 20px; font-weight: 700; animation: code1 .9s steps(1) infinite; }
+.code1 b { background: var(--civic-primary-dark); border-radius: var(--radius-sm); padding: 4px 10px; font-size: 16px; }
+@keyframes code1 { 50% { background: var(--status-emergency-deep); } }
+@media (prefers-reduced-motion: reduce) { .code1 { animation: none; } }
 
 dialog { width: min(480px, calc(100vw - 32px)); border: 0; border-radius: var(--radius-lg); padding: 24px; box-shadow: var(--shadow-xl); background: var(--civic-surface); color: var(--civic-neutral-900); }
 dialog[open] { display: grid; gap: 18px; }

@@ -20,17 +20,18 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.civicmaps.duress.BuildConfig
 import com.civicmaps.duress.R
 import com.civicmaps.duress.live.Connection
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.Session
 import com.civicmaps.duress.setup.SetupItem
 
-class HomeActions(val fix: (List<SetupItem>) -> Unit, val signOff: () -> Unit, val settings: () -> Unit, val stay: () -> Unit = {})
+class HomeActions(val fix: (List<SetupItem>) -> Unit, val signOff: () -> Unit, val settings: () -> Unit, val stay: () -> Unit = {}, val alarms: () -> Unit = {})
 
 /** [now] uses the same clock as [connection]. */
 @Composable
-fun HomeScreen(session: Session, state: HomeState, connection: Connection, now: Long, actions: HomeActions, confirmSignOff: Boolean = false) {
+fun HomeScreen(session: Session, state: HomeState, connection: Connection, now: Long, actions: HomeActions, confirmSignOff: Boolean = false, alarms: Int = 0) {
     var asking by remember(confirmSignOff) { mutableStateOf(confirmSignOff) }
     val problems = (state as? HomeState.NotReady)?.problems.orEmpty()
     val off = problems.filterIsInstance<Problem.Off>().map { it.item }
@@ -40,8 +41,9 @@ fun HomeScreen(session: Session, state: HomeState, connection: Connection, now: 
             if (off.isNotEmpty()) PrimaryButton("Fix now", { actions.fix(off) })
             SecondaryButton("Sign off", { asking = true }, icon = R.drawable.ic_log_out)
         }) {
+            if (alarms > 0) RowCard({ SettingRow(R.drawable.ic_siren, if (alarms == 1) "1 active alarm" else "$alarms active alarms", "Tap to open", actions.alarms) })
             StatusBadge(StatusKind.Ok, R.drawable.ic_circle_check, "SIGNED ON")
-            if (problems.isEmpty()) BigCard(StatusKind.Info, R.drawable.ic_info, HomeState.SetupComplete.title, HomeState.SetupComplete.detail)
+            if (problems.isEmpty()) BigCard(StatusKind.Ok, R.drawable.ic_circle_check, "Ready", "This phone can send and receive alarms", if (BuildConfig.TEST_COPY) "Test copy. Keep using your radio." else null)
             else BigCard(StatusKind.Warning, R.drawable.ic_triangle_alert, "Not ready", problems.first().effect)
             RowCard(
                 *off.map<SetupItem, @Composable () -> Unit> { { SettingRow(it.icon, it.off, it.effect) { StatusBadge(StatusKind.Warning, R.drawable.ic_triangle_alert, "FIX") } } }.toTypedArray(),
@@ -53,6 +55,10 @@ fun HomeScreen(session: Session, state: HomeState, connection: Connection, now: 
                     SettingRow(R.drawable.ic_map_pin, "Location", "Only used during an alarm") { StatusBadge(StatusKind.Ok, R.drawable.ic_check, "ALLOWED") }
                 })),
             )
+            if (problems.isEmpty()) InfoCard {
+                Text("To raise an alarm", style = Civic.bodyBold, color = Tokens.Neutral900)
+                Text("Hold the SOS button for 1 second, or press volume down 3 times quickly.", style = Civic.body, color = Tokens.Neutral900)
+            }
         }
     }
     if (asking) BottomSheet({ asking = false; actions.stay() }) {
@@ -73,10 +79,11 @@ private fun ConnectionRow(connection: Connection, lost: Boolean, now: Long) = wh
 private fun ago(ms: Long) = (ms / 1000).coerceAtLeast(0).let { if (it < 60) "$it s ago" else "${it / 60} min ago" }
 
 @Composable
-private fun BigCard(kind: StatusKind, icon: Int, title: String, detail: String) = Panel(kind.back, kind.edge) {
+private fun BigCard(kind: StatusKind, icon: Int, title: String, detail: String, more: String? = null) = Panel(kind.back, kind.edge) {
     Icon(icon, 60.dp, kind.text)
     Text(title, style = Civic.display, color = kind.text)
     Text(detail, style = Civic.body, color = kind.text, textAlign = TextAlign.Center)
+    if (more != null) Text(more, style = Civic.bodyBold, color = kind.text, textAlign = TextAlign.Center)
 }
 
 @Composable

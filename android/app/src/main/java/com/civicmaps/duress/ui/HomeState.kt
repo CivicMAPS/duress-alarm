@@ -26,14 +26,10 @@ sealed interface Problem {
     }
 }
 
-/** Alarms are not built yet, so no state here says that they work. */
 sealed interface HomeState {
     data class SignedOff(val reason: EndReason, val at: Long) : HomeState
     data class NotReady(val problems: List<Problem>) : HomeState
-    data object SetupComplete : HomeState {
-        const val title = "Setup complete"
-        const val detail = "Alarms are not built yet in this copy. Keep using your radio."
-    }
+    data object Ready : HomeState
 }
 
 private const val PATIENCE_MS = 60_000
@@ -46,7 +42,7 @@ fun homeState(
     val problems = SetupItem.entries.filter { setup[it] != true }.map<SetupItem, Problem>(Problem::Off).toMutableList()
     if (connection is Connection.Reconnecting && now - connection.since >= PATIENCE_MS) problems += Problem.NoConnection
     if (isOlder(appVersion, minAppVersion)) problems += Problem.OldApp
-    return if (problems.isEmpty()) HomeState.SetupComplete else HomeState.NotReady(problems)
+    return if (problems.isEmpty()) HomeState.Ready else HomeState.NotReady(problems)
 }
 
 /** Compares number by number, as the server does, so 0.10.0 is newer than 0.9.0. */

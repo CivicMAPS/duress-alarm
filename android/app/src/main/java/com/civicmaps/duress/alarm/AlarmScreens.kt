@@ -1,0 +1,233 @@
+package com.civicmaps.duress.alarm
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.civicmaps.duress.R
+import com.civicmaps.duress.ui.AppHeader
+import com.civicmaps.duress.ui.Body
+import com.civicmaps.duress.ui.Civic
+import com.civicmaps.duress.ui.Icon
+import com.civicmaps.duress.ui.InfoCard
+import com.civicmaps.duress.ui.Notice
+import com.civicmaps.duress.ui.PrimaryButton
+import com.civicmaps.duress.ui.RoundIcon
+import com.civicmaps.duress.ui.RowCard
+import com.civicmaps.duress.ui.Screen
+import com.civicmaps.duress.ui.SecondaryButton
+import com.civicmaps.duress.ui.SettingRow
+import com.civicmaps.duress.ui.StatusBadge
+import com.civicmaps.duress.ui.StatusKind
+import com.civicmaps.duress.ui.Tokens
+import kotlinx.coroutines.delay
+
+class AlarmActions(
+    val acknowledge: (String) -> Unit, val open: (String) -> Unit, val cancelling: () -> Unit, val cancel: (Outcome) -> Unit, val back: () -> Unit,
+)
+
+private const val NO_LOCATION = "Location is not built yet in this copy."
+private val Alarm.who get() = "$lastName $number"
+private val Responder.who get() = "$lastName $number"
+
+/** [me] is this officer's number. */
+@Composable
+fun AlarmScreen(page: AlarmPage, me: String, screenLock: Boolean, actions: AlarmActions) = when (page) {
+    is AlarmPage.Mine -> MyAlarm(page.own, page.others, actions)
+    AlarmPage.Cancel -> CancelScreen(screenLock, actions)
+    is AlarmPage.One -> OneAlarm(page.alarm, page.telling, me, actions)
+    is AlarmPage.Several -> SeveralAlarms(page, actions)
+    is AlarmPage.Ended -> EndedAlarm(page.alarm, actions)
+}
+
+/** C6. Nothing red, as others may see this screen. */
+@Composable
+private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions) = Screen {
+    val active = own as? Own.Active
+    AppHeader("Your alarm", active?.let { "Raised ${clock(it.alarm.raisedAt, seconds = true)}" })
+    Body(end = { if (own !is Own.Cancelling) SecondaryButton("Cancel alarm", actions.cancelling) }) {
+        when (own) {
+            is Own.Sending -> Notice(StatusKind.Warning, "Not sent yet", "Still trying. Use your radio if you can.")
+            is Own.Cancelling -> Notice(StatusKind.Warning, "Not cancelled yet", "Still trying. Hold the SOS button if you need help again.")
+            is Own.Active -> {
+                val coming = own.alarm.responders
+                if (coming.isNotEmpty()) {
+                    RowCard(*coming.map<Responder, @Composable () -> Unit> { { SettingRow(R.drawable.ic_navigation, it.who, "Answered ${clock(it.at, seconds = true)}") { Responding() } } }.toTypedArray())
+                } else if (own.alarm.otherPhones == 0) {
+                    Notice(StatusKind.Warning, "No other phone can sound your alarm", "Your alarm was sent, but nobody can hear it. Use your radio.")
+                } else {
+                    Notice(StatusKind.Info, "No one has responded yet", "Your alarm was sent.")
+                }
+                Notice(StatusKind.Neutral, NO_LOCATION, "Say where you are by radio.")
+            }
+        }
+        if (others.isNotEmpty()) {
+            RowCard(*others.map<Alarm, @Composable () -> Unit> { { SettingRow(R.drawable.ic_users, it.who, "Also needs help. Raised ${clock(it.raisedAt, seconds = true)}") {} } }.toTypedArray())
+        }
+    }
+}
+
+@Composable
+private fun Responding() = StatusBadge(StatusKind.Ok, R.drawable.ic_check, "RESPONDING")
+
+private val REASONS = listOf(
+    Triple(Outcome.ThreatResolved, "Threat resolved", "I am safe now"),
+    Triple(Outcome.FalseAlarm, "False alarm", "There was no threat"),
+    Triple(Outcome.ActivatedInError, "Activated in error", "The button or keys were pressed by mistake"),
+)
+
+/** C7 */
+@Composable
+private fun CancelScreen(screenLock: Boolean, actions: AlarmActions) = Screen {
+    var chosen by rememberSaveable { mutableStateOf<Outcome?>(null) }
+    BackHandler(onBack = actions.back)
+    AppHeader("Cancel alarm", "Choose a reason", onBack = actions.back)
+    Body(end = {
+        PrimaryButton("Confirm and cancel alarm", { chosen?.let(actions.cancel) }, busy = chosen == null)
+        SecondaryButton("Keep alarm active", actions.back)
+    }) {
+        Column(Modifier.selectableGroup()) {
+            RowCard(*REASONS.map<Triple<Outcome, String, String>, @Composable () -> Unit> { (outcome, title, sub) ->
+                {
+                    Row(
+                        Modifier.fillMaxWidth().selectable(chosen == outcome, role = Role.RadioButton) { chosen = outcome }.heightIn(min = 72.dp).padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(chosen == outcome, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = Tokens.Primary, unselectedColor = Tokens.Neutral500))
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = Civic.bodyBold, color = Tokens.Neutral900)
+                            Text(sub, style = Civic.small, color = Tokens.Neutral600)
+                        }
+                    }
+                }
+            }.toTypedArray())
+        }
+        if (screenLock) Notice(StatusKind.Neutral, "Your fingerprint or screen lock is needed.", "This stops someone else cancelling your alarm.")
+    }
+}
+
+/** The red strip of the Code 1 banner, inside the app. */
+@Composable
+private fun CodeOneHeader(text: String, onBack: () -> Unit) = Row(
+    Modifier.fillMaxWidth().background(flashingRed()).heightIn(min = 76.dp).padding(start = 4.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    RoundIcon(R.drawable.ic_chevron_left, "Back", Tokens.Surface, onBack)
+    Icon(R.drawable.ic_siren, 28.dp, Tokens.Surface)
+    Text(text, style = Civic.heading, color = Tokens.Surface, modifier = Modifier.weight(1f))
+}
+
+/** D3 until this officer has answered, then D4. */
+@Composable
+private fun OneAlarm(alarm: Alarm, telling: Boolean, me: String, actions: AlarmActions) = Screen {
+    BackHandler(onBack = actions.back)
+    val answered = telling || alarm.responding
+    if (answered) AppHeader(alarm.who, "Raised ${clock(alarm.raisedAt, seconds = true)}", onBack = actions.back) { CodeOneBadge() }
+    else CodeOneHeader("${alarm.who} needs help", actions.back)
+    Body(end = { if (!answered) PrimaryButton(ACKNOWLEDGE, { actions.acknowledge(alarm.id) }) }) {
+        if (alarm.responding) AlsoResponding(alarm, me)
+        InfoCard {
+            Text(alarm.who, style = Civic.title, color = Tokens.Neutral900)
+            Text("Raised ${clock(alarm.raisedAt, seconds = true)}", style = Civic.body, color = Tokens.Neutral900)
+            if (alarm.responding) Text("You are responding", style = Civic.bodyBold, color = Tokens.StatusActiveStrong)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.semantics(mergeDescendants = true) {}) {
+                Icon(R.drawable.ic_users, 20.dp, Tokens.Neutral600)
+                Text(responding(alarm, me), style = Civic.small, color = Tokens.Neutral600)
+            }
+        }
+        if (telling) Notice(StatusKind.Warning, "${alarm.lastName} has not been told yet", "Still trying. Use your radio if you can.")
+        Notice(StatusKind.Neutral, NO_LOCATION + " Ask for it by radio.")
+    }
+}
+
+private fun responding(alarm: Alarm, me: String) = alarm.responders.let { all ->
+    if (all.isEmpty()) "No one responding" else "${all.size} responding: " + all.sortedByDescending { it.number == me }.joinToString { if (it.number == me) "you" else it.who }
+}
+
+/** D5: a quiet word, for a few seconds. */
+@Composable
+private fun AlsoResponding(alarm: Alarm, me: String) {
+    val others = alarm.responders.filter { it.number != me }
+    var known by remember(alarm.id) { mutableStateOf(others) }
+    val fresh = others - known.toSet()
+    if (fresh.isEmpty()) return
+    LaunchedEffect(others) {
+        delay(7_000)
+        known = others
+    }
+    Notice(StatusKind.Info, fresh.joinToString { it.who } + if (fresh.size == 1) " is also responding" else " are also responding")
+}
+
+@Composable
+private fun CodeOneBadge() = StatusBadge(StatusKind.Alarm, R.drawable.ic_siren, "CODE 1")
+
+/** D7 */
+@Composable
+private fun SeveralAlarms(page: AlarmPage.Several, actions: AlarmActions) = Screen {
+    BackHandler(onBack = actions.back)
+    CodeOneHeader("${page.alarms.size} active alarms", actions.back)
+    Body {
+        for (alarm in page.alarms) InfoCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(alarm.who, style = Civic.bodyBold, color = Tokens.Neutral900)
+                    val state = when {
+                        alarm.id in page.telling -> "Not told yet. Still trying."
+                        alarm.responding -> "You are responding."
+                        alarm.responders.isEmpty() -> "No one responding."
+                        else -> "${alarm.responders.size} responding."
+                    }
+                    Text("Raised ${clock(alarm.raisedAt, seconds = true)}. $state", style = Civic.small, color = Tokens.Neutral600)
+                }
+                CodeOneBadge()
+            }
+            if (alarm.responding || alarm.id in page.telling) SecondaryButton("Open alarm", { actions.open(alarm.id) })
+            else PrimaryButton(ACKNOWLEDGE, { actions.acknowledge(alarm.id); actions.open(alarm.id) })
+        }
+    }
+}
+
+/** D8 */
+@Composable
+private fun EndedAlarm(alarm: Alarm, actions: AlarmActions) = Screen {
+    BackHandler(onBack = actions.back)
+    AppHeader("Alarm ended", alarm.who)
+    Body(end = { PrimaryButton("Done", actions.back) }) {
+        InfoCard {
+            Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(R.drawable.ic_circle_check, 64.dp, Tokens.StatusActiveStrong)
+                val why = if (alarm.outcome == Outcome.ClosedByAdministrator) "Closed" else REASONS.find { it.first == alarm.outcome }?.second ?: "Over"
+                Text(why, style = Civic.title, color = Tokens.StatusActiveStrong)
+                if (alarm.endedBy == null) {
+                    val unknown = "It ended while this phone was not connected. Hold the SOS button if you still need help."
+                    Text(unknown, style = Civic.body, color = Tokens.Neutral900, textAlign = TextAlign.Center)
+                    return@Column
+                }
+                val who = if (alarm.outcome == Outcome.ClosedByAdministrator) "an administrator" else alarm.endedBy.orEmpty()
+                Text("Ended by $who at ${clock(alarm.endedAt.orEmpty(), seconds = true)}", style = Civic.body, color = Tokens.Neutral900, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
