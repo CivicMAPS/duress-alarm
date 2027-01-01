@@ -50,4 +50,12 @@ Needs a second S26 Ultra, signed on as a second invented officer. "A" raises, "B
 | 26 | Drag B's SOS button to the top of the screen. A raises | The button moves below the banner and can still be held |
 | 27 | B: keep pressing volume down while the siren sounds, also just after A cancels | B raises no alarm |
 
+## Part 3: the administrator page, one phone
+
+| # | Do this | Expect |
+|---|---|---|
+| 28 | Administrator page open on Officers, sound on. Raise an alarm | Within about 5 seconds: a red CODE 1 banner with the name, and a repeating sound. "Open alarm" opens it and stops the sound |
+| 29 | Alarm still active. Open another page | The banner stays, without sound, until the alarm ends |
+| 30 | Reload the administrator page | "Sound is off. A new alarm will be silent here." goes at your first click |
+
 Send back the numbers that did not match, and what you saw.
