@@ -5,6 +5,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.IBinder
@@ -15,6 +16,9 @@ import androidx.core.content.edit
 import com.civicmaps.duress.BuildConfig
 import com.civicmaps.duress.DuressApp
 import com.civicmaps.duress.MainActivity
+import com.civicmaps.duress.alarm.DeskState
+import com.civicmaps.duress.alarm.Own
+import com.civicmaps.duress.alarm.Raising
 import com.civicmaps.duress.duress
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.setup.SetupChecks
@@ -33,9 +37,13 @@ class LiveService : Service() {
     private lateinit var app: DuressApp
     private lateinit var awake: PowerManager.WakeLock
     private lateinit var retrying: PowerManager.WakeLock
+    private lateinit var alarming: PowerManager.WakeLock
+    private lateinit var raising: Raising
+    internal val awakeForAlarm get() = alarming.isHeld
     private var listening = false
     private var checking: Job? = null
     private var network: Network? = null
+    private var shown: Own? = null
 
     private val networks = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -52,8 +60,10 @@ class LiveService : Service() {
         super.onCreate()
         app = duress
         Notices.channels(this)
+        alarming = lock("duress:alarm")
         awake = lock("duress:check")
         retrying = lock("duress:retry")
+        raising = Raising(this, app.desk) { MainActivity.open(this) }
         try {
             startForeground(Notices.RUNNING, Notices.running(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } catch (e: IllegalStateException) {
@@ -66,6 +76,7 @@ class LiveService : Service() {
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networks)
         scope.launch(Dispatchers.Default) { app.live.run() }
         scope.launch { app.live.state.collect { if (it is Connection.Live) release(retrying) else stayAwake() } }
+        scope.launch { app.desk.state.collect(::alarms) }
         // Android may restart this service long after the session ended. That is old news.
         val news = app.store.current.value != null
         scope.launch { app.store.current.collect { if (it == null) signedOff(news) } }
@@ -78,11 +89,28 @@ class LiveService : Service() {
         if (lock.isHeld) lock.release()
     }
 
+    /** An alarm or an answer that is not yet sent keeps the phone awake for as long as it takes. */
+    @SuppressLint("WakelockTimeout")
+    private fun alarms(state: DeskState) {
+        val unsent = state.own is Own.Sending || state.own is Own.Cancelling || state.telling.isNotEmpty()
+        if (unsent) alarming.acquire() else release(alarming)
+        if (app.store.current.value == null) return
+        raising.show(state)
+        if (state.own != shown) Notices.own(this, state.own)
+        shown = state.own
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (listening && app.store.current.value != null) raising.start()
+    }
+
     /** The waits between tries stop while the phone sleeps, so keep it awake for the first few. */
     private fun stayAwake() = retrying.acquire(RETRY_MS)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!listening || app.store.current.value == null) return START_NOT_STICKY
+        raising.start()
         Recheck.schedule(this, app.store.since)
         if (checking?.isActive != true) {
             awake.acquire(CONFIRM_MS + 10_000)
@@ -119,6 +147,8 @@ class LiveService : Service() {
     }
 
     private fun signedOff(news: Boolean) {
+        raising.stop()
+        if (app.desk.sessionEnded()) Notices.notSent(this)
         Recheck.cancel(this)
         memory(this).edit { clear() }
         Notices.cancel(this, Notices.PROBLEM)
@@ -130,6 +160,8 @@ class LiveService : Service() {
     override fun onDestroy() {
         if (listening) getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
         scope.cancel()
+        raising.stop()
+        release(alarming)
         release(awake)
         release(retrying)
         super.onDestroy()

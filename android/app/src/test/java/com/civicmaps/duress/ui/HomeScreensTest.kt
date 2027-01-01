@@ -94,8 +94,11 @@ class HomeScreensTest {
 
     @Test
     fun `E1 settings leave out what is not built`() {
-        compose.show("E1") { SettingsScreen(session, SetupItem.entries.associateWith { true }, "0.1.0", oldApp = false, onPassword = {}, onSetup = {}, onBack = {}) }
+        var moved = 0
+        compose.show("E1") { SettingsScreen(session, SetupItem.entries.associateWith { true }, "0.1.0", oldApp = false, onPassword = {}, onButton = { moved++ }, onSetup = {}, onBack = {}) }
         compose.onNodeWithText("All 8 checks passed").assertIsDisplayed()
+        compose.onNodeWithText("SOS button position").performClick()
+        assertEquals(1, moved)
         assertEquals(0, compose.onAllNodesWithText("siren", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
     }
 }

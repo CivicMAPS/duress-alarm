@@ -1,6 +1,7 @@
 package com.civicmaps.duress.live
 
 import org.robolectric.shadows.ShadowNetwork
+import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowPowerManager
 import org.robolectric.shadows.ShadowSystemClock
 import android.os.SystemClock
@@ -10,10 +11,18 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
 import com.civicmaps.duress.DuressApp
+import com.civicmaps.duress.alarm.AlarmNews
+import com.civicmaps.duress.alarm.Responder
+import com.civicmaps.duress.alarm.SosView
+import com.civicmaps.duress.alarm.Trigger
+import com.civicmaps.duress.alarm.alarm
+import com.civicmaps.duress.alarm.overlays
 import com.civicmaps.duress.session.EndReason
 import com.civicmaps.duress.session.Session
 import java.time.Duration
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -37,6 +46,10 @@ class LiveServiceTest {
     private val session = Session("t", "SMITH", "4821", "Example Council", "EXAMPLE")
 
     @Before fun signOn() = app.store.save(session)
+
+    @After fun endAlarm() {
+        app.desk.sessionEnded()
+    }
 
     private fun start(): ServiceController<LiveService> {
         val before = app.live.state.value
@@ -168,5 +181,55 @@ class LiveServiceTest {
         val alarm = alarms.scheduledAlarms.single()
         assertEquals(AlarmManager.ELAPSED_REALTIME_WAKEUP, alarm.type)
         assertTrue(alarm.triggerAtMs - SystemClock.elapsedRealtime() in 1..15 * 60_000L)
+    }
+
+    private fun text(id: Int): String? = notices.getNotification(id)?.extras?.getString(Notification.EXTRA_TEXT)
+
+    @Test
+    fun `the SOS button is there while signed on and gone after`() {
+        ShadowSettings.setCanDrawOverlays(true)
+        start()
+        assertTrue(overlays().any { it is SosView })
+        app.store.clear(EndReason.SignedOff)
+        ShadowLooper.idleMainLooper()
+        assertTrue(overlays().isEmpty())
+    }
+
+    @Test
+    fun `an alarm keeps the phone awake until it is sent, and its notification opens it without naming anyone`() {
+        val service = start()
+        app.desk.raise(Trigger.Button)
+        ShadowLooper.idleMainLooper()
+        assertEquals("Your alarm is not sent yet", title(Notices.RUNNING))
+        assertEquals("Still trying. Use your radio if you can.", text(Notices.RUNNING))
+        assertTrue(service.get().awakeForAlarm)
+        app.desk.sessionEnded()
+        app.desk.received(AlarmNews(1, listOf(alarm("a", "SMITH", "p", responders = listOf(Responder("JONES", "3307", "x"))))))
+        ShadowLooper.idleMainLooper()
+        assertEquals("Your alarm is active", title(Notices.RUNNING))
+        assertEquals("1 responding. Tap to see who is coming.", text(Notices.RUNNING))
+        val public = notices.getNotification(Notices.RUNNING).publicVersion
+        assertEquals("a locked phone must not show an alarm", "Signed on", public.extras.getString(Notification.EXTRA_TITLE))
+        assertFalse(service.get().awakeForAlarm)
+        app.desk.received(AlarmNews(2, emptyList()))
+        ShadowLooper.idleMainLooper()
+        assertEquals("Signed on", title(Notices.RUNNING))
+    }
+
+    @Test
+    fun `losing the session before the alarm was sent says so`() {
+        start()
+        app.desk.raise(Trigger.Button)
+        app.store.clear(EndReason.Replaced)
+        ShadowLooper.idleMainLooper()
+        assertEquals("Your alarm was not sent", title(Notices.NOT_SENT))
+        assertNull(app.desk.state.value.own)
+    }
+
+    @Test
+    fun `signing off is refused during your own alarm`() {
+        app.desk.raise(Trigger.Button)
+        app.signOff()
+        assertNotNull(app.store.current.value)
     }
 }

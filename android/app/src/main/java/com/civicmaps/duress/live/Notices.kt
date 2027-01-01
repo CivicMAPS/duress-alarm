@@ -9,6 +9,7 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import com.civicmaps.duress.MainActivity
 import com.civicmaps.duress.R
+import com.civicmaps.duress.alarm.Own
 import com.civicmaps.duress.session.Ended
 import com.civicmaps.duress.ui.Problem
 import com.civicmaps.duress.ui.endedText
@@ -19,6 +20,7 @@ object Notices {
     const val REMINDER = 3
     private const val ENDED = 4
     const val UNSURE = 5
+    const val NOT_SENT = 6
     private const val QUIET = "running"
     const val ATTENTION = "attention"
 
@@ -30,8 +32,24 @@ object Notices {
         ),
     )
 
-    fun running(context: Context): Notification =
-        build(context, QUIET, "Signed on", "Tap to see whether this phone is ready.").setOngoing(true).build()
+    /** During the officer's own alarm a locked phone still shows only "Signed on". */
+    fun running(context: Context, own: Own? = null): Notification {
+        val plain = build(context, QUIET, "Signed on", "Tap to see whether this phone is ready.").setOngoing(true).build()
+        val (title, text) = when (own) {
+            null -> return plain
+            is Own.Sending -> "Your alarm is not sent yet" to "Still trying. Use your radio if you can."
+            is Own.Cancelling -> "Your alarm is not cancelled yet" to "Still trying."
+            is Own.Active -> "Your alarm is active" to own.alarm.responders.size.let { if (it == 0) "Sent. Tap to see who is coming." else "$it responding. Tap to see who is coming." }
+        }
+        return build(context, QUIET, title, text).setOngoing(true).setPublicVersion(plain).build()
+    }
+
+    fun own(context: Context, own: Own?) = manager(context).notify(RUNNING, running(context, own))
+
+    fun notSent(context: Context) {
+        channels(context)
+        show(context, NOT_SENT, build(context, ATTENTION, "Your alarm was not sent", "You were signed off before it reached the server. Use your radio."))
+    }
 
     fun notReady(context: Context, problems: List<Problem>) =
         show(context, PROBLEM, build(context, ATTENTION, "This phone is not ready", problems.joinToString(". ") { it.title } + "."))

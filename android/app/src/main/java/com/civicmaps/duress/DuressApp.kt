@@ -6,6 +6,7 @@ import android.os.SystemClock
 import com.civicmaps.duress.alarm.AlarmDesk
 import com.civicmaps.duress.alarm.HttpAlarmApi
 import com.civicmaps.duress.live.LiveClient
+import com.civicmaps.duress.live.Notices
 import com.civicmaps.duress.session.Api
 import com.civicmaps.duress.session.SessionStore
 import com.civicmaps.duress.session.SignOffJob
@@ -38,7 +39,7 @@ open class DuressApp : Application() {
         // An update can force-stop the app, and that drops its jobs.
         if (store.owed.isNotEmpty()) SignOffJob.schedule(this)
         // Starts sending again if an alarm was not sent before the phone or the app stopped.
-        if (store.current.value == null && !store.unreadable) desk.sessionEnded() else desk
+        if (store.current.value != null || store.unreadable) desk else if (desk.sessionEnded()) Notices.notSent(this)
     }
 
     /** Works without a connection. The job tells the server if it cannot be told now. */

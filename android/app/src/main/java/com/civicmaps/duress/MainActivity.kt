@@ -1,6 +1,7 @@
 package com.civicmaps.duress
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.civicmaps.duress.alarm.ButtonPlace
 import com.civicmaps.duress.live.LiveService
 import com.civicmaps.duress.session.PasswordModel
 import com.civicmaps.duress.session.SignOnModel
@@ -99,7 +101,7 @@ class MainActivity : ComponentActivity() {
             Page.Password -> PasswordScreen(password) { password.reset(); page = Page.Settings }
             Page.Settings -> SettingsScreen(
                 s, setup.checks, BuildConfig.VERSION_NAME, isOlder(BuildConfig.VERSION_NAME, lowest),
-                onPassword = { page = Page.Password }, onSetup = ::openSetup, onBack = { page = Page.Home },
+                onPassword = { page = Page.Password }, onButton = { ButtonPlace(this).reset(); LiveService.check(this) }, onSetup = ::openSetup, onBack = { page = Page.Home },
             )
             Page.Home -> {
                 val connection by duress.live.state.collectAsState()
@@ -172,6 +174,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Opens with the "Sign off?" question. */
         const val SIGN_OFF = "com.civicmaps.duress.SIGN_OFF"
+        fun open(context: Context) = context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
         @Volatile var visible = false
             private set
     }
