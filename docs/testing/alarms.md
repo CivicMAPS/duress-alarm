@@ -58,4 +58,16 @@ Needs a second S26 Ultra, signed on as a second invented officer. "A" raises, "B
 | 29 | Alarm still active. Open another page | The banner stays, without sound, until the alarm ends |
 | 30 | Reload the administrator page | "Sound is off. A new alarm will be silent here." goes at your first click |
 
+## Part 4: linked to PlateWatch, one phone
+
+First: both servers deployed, the link switched on in Settings, and the same officer number signed on in both apps.
+
+| # | Do this | Expect |
+|---|---|---|
+| 31 | Hold SOS here | The Code 1 shows in the PlateWatch console within about 2 seconds, with the officer's place |
+| 32 | Close it in the PlateWatch console | It ends on the phone within about 3 seconds. The place is gone from the console |
+| 33 | Press SOS in PlateWatch | This app shows your alarm within about 3 seconds. The PlateWatch console shows one Code 1, not two |
+| 34 | Cancel in PlateWatch | It asks for your fingerprint or screen lock first. Then it ends in both |
+| 35 | PlateWatch on its map. Press volume down 3 times | One Code 1 in each, and cancelling here ends both |
+
 Send back the numbers that did not match, and what you saw.

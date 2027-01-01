@@ -78,12 +78,12 @@ const turn = (on: boolean) => admin('PUT', 'platewatch', { on });
 const licence = (on: boolean) => db.control.query('update clients set licensed_platewatch = $1', [on]);
 
 beforeEach(async () => {
-  pw.mode = 'ok';
-  await c.pool.query('delete from platewatch_alerts');
-  await c.pool.query('delete from platewatch_alarms');
-  await c.pool.query('delete from acknowledgements');
-  await c.pool.query('delete from alarms');
-  Object.assign(pw, { code1s: [], bodies: [], lose: 0 });
+  // Whatever the last test still had under way comes to nothing first.
+  Object.assign(pw, { mode: 'down', code1s: [] });
+  await c.pool.query('delete from platewatch_link');
+  await new Promise((r) => { setTimeout(r, 50); });
+  await c.pool.query('truncate alarms, acknowledgements, positions cascade');
+  Object.assign(pw, { mode: 'ok', code1s: [], bodies: [], lose: 0 });
   await licence(true);
   await setLink(c, config.secretKey, url, 'k'.repeat(43));
   expect((await turn(true)).status).toBe(204);

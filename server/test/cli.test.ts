@@ -5,6 +5,8 @@ import { buildApp } from '../src/app.ts';
 import { findClientByCode } from '../src/clients.ts';
 import { testConfig } from '../src/config.ts';
 import type { Database } from '../src/db.ts';
+import { keyHash } from '../src/platewatch.ts';
+import { openSealed } from '../src/totp.ts';
 import { cookieOf, post, signInNew } from './adminHelpers.ts';
 import { freshDatabase } from './helpers.ts';
 
@@ -15,9 +17,9 @@ beforeAll(async () => {
 });
 afterAll(() => app.close());
 
-/** Run a command as CivicMAPS would. Nothing but the database address is set. */
+/** Run a command as CivicMAPS would. Only the database address and the secret key are set. */
 const run = (...args: string[]) => new Promise<{ code: number; out: string }>((done) => {
-  execFile(process.execPath, ['--no-warnings', 'src/cli.ts', ...args], { env: { PATH: process.env.PATH, DATABASE_URL: url } },
+  execFile(process.execPath, ['--no-warnings', 'src/cli.ts', ...args], { env: { PATH: process.env.PATH, DATABASE_URL: url, DURESS_SECRET_KEY: 'ab'.repeat(32) } },
     (e, stdout, stderr) => done({ code: e ? Number(e.code) : 0, out: stdout + stderr }));
 });
 async function password(): Promise<{ plain: string; hash: string }> {
@@ -84,4 +86,18 @@ test('a client left half made can be finished with the same command', async () =
   expect(client).toMatchObject({ name: 'Alpha Council', timeZone: 'Australia/Brisbane' });
   expect((await pool.query("select 1 from accounts where role = 'administrator'")).rowCount).toBe(1);
   expect(await run('create-client', '--code', 'HALF', ...NEW, '--admin-hash', hash)).toMatchObject({ code: 1, out: expect.stringContaining('already used') });
+});
+
+test('a PlateWatch link gives the command for PlateWatch, never the key itself', async () => {
+  const PLACE = 'https://platewatch.example/api/duress-link/com/parking';
+  expect(await run('link-platewatch', '--code', 'alpha', '--url', 'http://platewatch.example/api/duress-link/com/parking')).toMatchObject({ code: 1 });
+  expect(await run('link-platewatch', '--code', 'alpha', '--url', 'https://platewatch.example/')).toMatchObject({ code: 1 });
+  const made = await run('link-platewatch', '--code', 'alpha', '--url', PLACE);
+  expect(made.code).toBe(0);
+  const { pool } = (await findClientByCode(db, 'ALPHA'))!;
+  const { rows: [link] } = await pool.query('select url, key_sealed, enabled from platewatch_link');
+  expect(link).toMatchObject({ url: PLACE, enabled: false });
+  const key = openSealed(Buffer.from('ab'.repeat(32), 'hex'), link.key_sealed).toString();
+  expect(made.out).toContain(`duress-link --council com --branch parking --key-sha256 ${keyHash(key)}`);
+  expect(made.out).not.toContain(key);
 });

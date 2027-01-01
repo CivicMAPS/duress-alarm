@@ -76,8 +76,10 @@ licensed for both products. It needs an officer number that matches in both.
 - Each app raises its own alarm first and passes it on afterwards. If the link is
   down, that alarm still works, the server keeps retrying, and administrators see
   a warning.
-- Positions never cross the link. PlateWatch keeps a location trail for a Code 1
-  under its own rules; this app keeps none.
+- PlateWatch dispatch sees the officer's newest position while the alarm is active
+  (owner, 1/1/2027). PlateWatch keeps no trail of it and deletes it at the end.
+- PlateWatch asks for the phone's unlock before an officer cancels a Code 1, as
+  this app does (owner, 1/1/2027).
 - Turning the link off during an alarm takes effect once that alarm ends.
 
 **Carried over from the CivicMAPS rebuild.** The owner decided these for that

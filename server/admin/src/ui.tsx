@@ -105,6 +105,7 @@ export const when = (at: string, zone: string) => `${parts(Date.parse(at), zone,
 
 export const OUTCOME: Record<Outcome, string> = {
   threat_resolved: 'Threat resolved', false_alarm: 'False alarm', activated_in_error: 'Activated in error', closed_by_administrator: 'Closed by administrator',
+  closed_in_platewatch: 'Closed in PlateWatch',
 };
 
 /** `shown` is the page on screen, which can still be the one before `page`. */
@@ -140,6 +141,10 @@ const MESSAGES: Record<string, string> = {
   bad_request: 'Something entered here is not valid. Check each box and try again.',
   already_ended: 'This alarm has already ended.',
   not_found: 'That account was not found.',
+  link_unreachable: 'PlateWatch did not answer, so the link stays off. Try again in a minute.',
+  link_refused: 'PlateWatch does not accept the link yet, so it stays off. Ask CivicMAPS to finish connecting it.',
+  link_not_set_up: 'CivicMAPS has not connected your PlateWatch yet.',
+  not_licensed: 'The link needs a PlateWatch licence.',
   no_connection: 'The server cannot be reached. Check your connection and try again.',
 };
 export function message(e: unknown): string {

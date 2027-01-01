@@ -27,7 +27,7 @@ beforeAll(async () => {
   one = await buildApp(db, config);
   two = await buildApp(db, config);
 });
-beforeEach(() => alpha.pool.query('truncate alarms, acknowledgements, positions, routes'));
+beforeEach(() => alpha.pool.query('truncate alarms, acknowledgements, positions, routes cascade'));
 afterAll(() => Promise.all([one.close(), two.close()]));
 
 interface Phone { id: string; number: string; ws: WebSocket; alarms: any[]; positions: any[]; call: (path: string, payload?: object) => Promise<any>; at: (lat: number, more?: object) => void }
@@ -255,7 +255,7 @@ test('within 1 km a walk is asked for too, and the faster way is shown', async (
     const { jones } = await onTheWay(0.0089);
     await shows(jones, { route: { ...best, age: expect.any(Number) } });
     expect(asked.map((a) => a.walk).sort()).toEqual([false, true]);
-    await alpha.pool.query('truncate alarms, acknowledgements, positions, routes');
+    await alpha.pool.query('truncate alarms, acknowledgements, positions, routes cascade');
   }
 });
 
@@ -269,7 +269,7 @@ test('without a route, or while one is still awaited, positions and distances go
     await shows(smith, { responders: [expect.objectContaining({ distance: 3_336, route: null })] });
     await cancel(smith);
     await vi.waitFor(() => expect(jones.positions.at(-1)).toEqual([]), { timeout: 3_000 });
-    await alpha.pool.query('truncate alarms, acknowledgements, positions, routes');
+    await alpha.pool.query('truncate alarms, acknowledgements, positions, routes cascade');
   }
   late(way(360));
   await pause(200);

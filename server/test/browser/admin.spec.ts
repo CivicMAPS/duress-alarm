@@ -1,6 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { expect, type Page } from '@playwright/test';
-import { codeFrom, PASSWORD, test } from './server.ts';
+import { setLink } from '../../src/platewatch.ts';
+import { codeFrom, PASSWORD, SECRET_KEY, test } from './server.ts';
 
 const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text });
 const accessible = async (page: Page) => expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations.map((v) => [v.id, v.nodes.map((n) => n.html)])).toEqual([]);
@@ -165,7 +168,7 @@ test('settings ask for a second administrator and a recovery contact', async ({ 
   await world.signIn(page);
   await expect(page.getByText('Finish setting up')).toBeVisible();
   await page.getByRole('link', { name: 'Settings' }).click();
-  await expect(page.getByText('Not available yet')).toBeVisible();
+  await expect(page.getByText('The link needs a PlateWatch licence')).toBeVisible();
   await expect(page.getByRole('switch')).toBeDisabled();
   await accessible(page);
   await page.screenshot({ path: 'test-results/settings.png' });
@@ -180,6 +183,46 @@ test('settings ask for a second administrator and a recovery contact', async ({ 
   await page.getByRole('link', { name: 'Done' }).click();
   await expect(page.getByText('R. Clarke')).toBeVisible();
   await expect(page.getByText('SIGN-IN NOT SET UP')).toBeVisible();
+});
+
+test('the PlateWatch link is switched on and off, and warns of trouble on every page', async ({ page, world }) => {
+  let up = false;
+  const plateWatch = createServer((req, res) => {
+    req.resume().on('end', () => res.writeHead(up ? 200 : 503).end(JSON.stringify({ linked: [], closed: [], open: [{ id: 'x', officerNumber: '9999', alarm: null }] })));
+  });
+  await new Promise<void>((r) => { plateWatch.listen(0, '127.0.0.1', r); });
+  try {
+    await world.signIn(page);
+    await world.db.control.query('update clients set licensed_platewatch = true');
+    await link(page, 'Settings').click();
+    await expect(page.getByText('CivicMAPS has not connected your PlateWatch yet')).toBeVisible();
+    await expect(page.getByRole('switch')).toBeDisabled();
+    await setLink(world.client, SECRET_KEY, `http://127.0.0.1:${(plateWatch.address() as AddressInfo).port}/`, 'k'.repeat(43));
+    const share = page.getByRole('switch', { name: 'Share Code 1 with PlateWatch' });
+    await expect(share).toBeEnabled({ timeout: 10_000 });
+    await share.click();
+    await expect(page.getByRole('alert')).toContainText('PlateWatch did not answer, so the link stays off');
+    await expect(share).not.toBeChecked();
+    up = true;
+    await share.click();
+    await expect(share).toBeChecked();
+    await link(page, 'Officers').click();
+    await expect(page.getByText('PlateWatch has a Code 1 for officer 9999, who has no account here')).toBeVisible({ timeout: 10_000 });
+    await accessible(page);
+    await page.screenshot({ path: 'test-results/platewatch.png' });
+    up = false;
+    await world.client.pool.query("update platewatch_link set heard_at = now() - interval '31 seconds'");
+    await expect(page.getByText('PlateWatch is not answering')).toBeVisible({ timeout: 10_000 });
+    await link(page, 'Settings').click();
+    await accessible(page);
+    await page.screenshot({ path: 'test-results/settings-linked.png' });
+    await share.click();
+    await expect(share).not.toBeChecked();
+    await expect(page.getByText('PlateWatch is not answering')).toHaveCount(0, { timeout: 10_000 });
+  } finally {
+    plateWatch.closeAllConnections();
+    plateWatch.close();
+  }
 });
 
 test('raising the lowest version says how many phones it affects', async ({ page, world }) => {
