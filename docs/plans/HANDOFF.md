@@ -61,6 +61,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - Nothing is included, in test or live, unless the intended use or its reliability needs it (owner, 31/12/2026). The reason for each paid part is in `deploy/aws/README.md`.
 - Every primary feature works on its own. Linking to PlateWatch's Code 1 is an optional switch, off by default (owner, 31/12/2026), so products can be licensed alone or as a suite. Details in the design under "On its own, or with PlateWatch".
 - Clients are kept apart from the first version, one schema per client as in PlateWatch (author's call, told to the owner 31/12/2026).
+- No separate help button on the locked red page: two alarms at the same time are very unlikely (owner, 1/1/2027).
 
 ## Waiting on the owner
 
@@ -73,7 +74,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 ## Traps
 
 - The siren and the officer's own pulses share one vibrator, and stopping either stops both. In `LiveService.alarms` the siren goes last.
-- On a locked phone with a colleague's siren sounding, neither trigger works: Android hides the SOS button and volume presses are taken as quietening. One tap on "Acknowledge and respond" and 3 seconds later volume down works again. The owner has been asked whether the red page needs its own button.
+- On a locked phone with a colleague's siren sounding, neither trigger works: Android hides the SOS button and volume presses are taken as quietening. One tap on "Acknowledge and respond" and 3 seconds later volume down works again. The red page gets no button of its own (see Decisions).
 - Since Android 15 an app cannot override Do Not Disturb. READY therefore needs "Alarms" allowed, both in the officer's own rules and in whatever is on right now.
 - Install 0.2.0 only after the test server has been deployed from the same `main`. With the older server every alarm stays "Not sent yet".
 - A phone's timers stop while it sleeps, but it still answers the server's pings. The server counts an answered ping as hearing from the phone, or every phone would show "Not heard from" overnight.
