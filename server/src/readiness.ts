@@ -4,7 +4,7 @@ import type { ClientDb } from './clients.ts';
 export const SETUP_KEYS = ['overlay', 'notifications', 'fullScreen', 'location', 'exactAlarm', 'doNotDisturb', 'battery', 'installUpdates'] as const;
 
 /** A phone reports every 2 minutes, so this allows one missed report. */
-const QUIET_MS = 5 * 60_000;
+export const QUIET_MS = 5 * 60_000;
 
 export type Status = 'not_ready' | 'not_heard' | 'ready' | 'signed_off' | 'disabled';
 /** Problems first. */

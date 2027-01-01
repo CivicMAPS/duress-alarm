@@ -6,7 +6,7 @@ import { minAppVersion, type OfficerSession } from './officers.ts';
 import { saveReadiness } from './readiness.ts';
 
 const CHANNEL = 'duress';
-type Notice = { kind: 'ended'; sessionId: string } | { kind: 'settings'; clientId: string };
+type Notice = { kind: 'ended'; sessionId: string } | { kind: 'settings' | 'alarms'; clientId: string };
 
 /** Tell every server copy about a change. Sent when the surrounding transaction commits. Ids only. */
 export async function notify(q: Queryable, notice: Notice): Promise<void> {
