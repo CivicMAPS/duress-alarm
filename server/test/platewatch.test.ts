@@ -81,7 +81,11 @@ beforeEach(async () => {
   // Whatever the last test still had under way comes to nothing first.
   Object.assign(pw, { mode: 'down', code1s: [] });
   await c.pool.query('delete from platewatch_link');
-  await new Promise((r) => { setTimeout(r, 50); });
+  const shared = async () => (await c.pool.query('select count(*) from platewatch_alerts')).rows[0].count;
+  for (let was = ''; was !== await shared();) {
+    was = await shared();
+    await new Promise((r) => { setTimeout(r, 100); });
+  }
   await c.pool.query('truncate alarms, acknowledgements, positions cascade');
   Object.assign(pw, { mode: 'ok', code1s: [], bodies: [], lose: 0 });
   await licence(true);
@@ -189,6 +193,34 @@ test('a Code 1 pressed in PlateWatch after an alarm ended here is a new alarm', 
   await until(async () => expect(await alarms()).toMatchObject([{ outcome: 'false_alarm' }, { raised_by: 'platewatch', ended_at: null }]));
   await settled();
   expect(mine.status).toBe('active');
+});
+
+test('a Code 1 heard of late keeps the time it was raised', async () => {
+  const o = await officer();
+  const raisedAt = Date.now() - 3_600_000;
+  Object.assign(sosInPlateWatch(o.number), { raisedAt });
+  await until(async () => expect(await alarms()).toMatchObject([{ raised_at: new Date(raisedAt) }]));
+  // A phone with its clock ahead does not make an alarm that starts in the future.
+  const ahead = await officer();
+  Object.assign(sosInPlateWatch(ahead.number), { raisedAt: Date.now() + 3_600_000 });
+  await until(async () => expect(await alarms()).toHaveLength(2));
+  expect((await alarms())[1].raised_at.getTime()).toBeLessThanOrEqual(Date.now());
+});
+
+test('an alarm already active when the link is switched on is shared, even if it ends at once', async () => {
+  await turn(false);
+  const o = await officer();
+  const phoneId = randomUUID();
+  await o.call('alarms', { phoneId, by: 'button' });
+  // Neither server can talk to PlateWatch until the alarm has ended.
+  await c.pool.query("update platewatch_link set held_by = gen_random_uuid(), held_until = now() + interval '1 hour'");
+  expect((await turn(true)).status).toBe(204);
+  const mine = sosInPlateWatch(o.number);
+  await o.call('alarms/cancel', { phoneId, outcome: 'threat_resolved' });
+  await c.pool.query('update platewatch_link set held_until = now()');
+  await until(() => expect(mine.status).toBe('cleared'));
+  await settled();
+  expect(await alarms()).toHaveLength(1);
 });
 
 test('more alarms than fit in one exchange all reach PlateWatch', async () => {

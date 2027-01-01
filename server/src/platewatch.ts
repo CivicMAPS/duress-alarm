@@ -6,7 +6,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import type { AdminSession } from './administrators.ts';
-import { closedInPlateWatch, raisedInPlateWatch } from './alarms.ts';
+import { closedInPlateWatch, raisedInPlateWatch, shareActive } from './alarms.ts';
 import { record } from './audit.ts';
 import type { ClientDb } from './clients.ts';
 import type { Config } from './config.ts';
@@ -78,6 +78,7 @@ export async function switchLink(s: AdminSession, config: Config, on: boolean): 
     });
   }
   await tx(s.db.pool, async (c) => {
+    if (on) await shareActive(c);
     await c.query("update platewatch_link set enabled = $1, heard_at = case when $1 then now() end, unknown = '{}'", [on]);
     await record(c, { actor: s.admin.name, action: 'platewatch_link', detail: { on } });
   });
@@ -154,7 +155,7 @@ export class PlateWatch {
           and ((enabled and $2) or exists (select 1 from platewatch_alarms where told_at is null))
         returning url, key_sealed, enabled and $2 as on`, [this.#me, c.client.licensedPlateWatch]);
     if (!link) return;
-    // Those already under way when the link was switched on.
+    // Those raised while the licence was off, with the switch left on.
     if (link.on) await c.pool.query('insert into platewatch_alarms (alarm_id) select id from alarms where ended_at is null on conflict do nothing');
     const sent = await this.#state(c);
     const heard = await exchange(this.#config, link, sent);

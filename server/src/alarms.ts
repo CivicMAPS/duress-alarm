@@ -99,6 +99,12 @@ async function share(c: pg.PoolClient, db: ClientDb, alarmId: string): Promise<v
   if (db.client.licensedPlateWatch) await c.query('insert into platewatch_alarms (alarm_id) select $1 from platewatch_link where enabled', [alarmId]);
 }
 
+/** When the link is switched on. Holds alarms still, so each is shared either here or as it is raised. */
+export async function shareActive(c: pg.PoolClient): Promise<void> {
+  await lockAlarms(c);
+  await c.query('insert into platewatch_alarms (alarm_id) select id from alarms where ended_at is null on conflict do nothing');
+}
+
 export async function raiseAlarm(s: OfficerSession, sentId: unknown, by: 'button' | 'volume'): Promise<Answer> {
   const me = s.officer.id, phoneId = phoneIdFrom(sentId);
   const { revision, row } = await change(s.db, async (c) => {
@@ -175,7 +181,8 @@ export async function raisedInPlateWatch(db: ClientDb, alertId: string, number: 
       `select a.id from alarms a join platewatch_alarms s on s.alarm_id = a.id
         where a.account_id = $1 and s.told_at is null and a.ended_at >= $2 order by a.ended_at limit 1`, [officer.id, new Date(raisedAt)])).rows[0];
     const id = active?.id ?? (await c.query<{ id: string }>(
-      "insert into alarms (account_id, phone_id, raised_by) values ($1, gen_random_uuid(), 'platewatch') returning id", [officer.id])).rows[0]!.id;
+      `insert into alarms (account_id, phone_id, raised_by, raised_at)
+       values ($1, gen_random_uuid(), 'platewatch', least($2, clock_timestamp())) returning id`, [officer.id, new Date(raisedAt)])).rows[0]!.id;
     await c.query('insert into platewatch_alarms (alarm_id) values ($1) on conflict do nothing', [id]);
     await c.query('insert into platewatch_alerts (alert_id, alarm_id) values ($1, $2)', [alertId, id]);
     return { changed: !active, known: true };
