@@ -33,7 +33,7 @@ Any push restarts CI and the review, so check both again.
 ## Never commit
 
 - Officer names, numbers, accounts or phone details.
-- Locations, including in test data, logs and screenshots.
+- Locations, including in test data, logs and screenshots. The one exception (owner, 1 Jan 2027): tests may use invented points in the open ocean near 0, 0, never a real place.
 - Signing keys, passwords or API keys.
 
 This repository is public.
