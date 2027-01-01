@@ -159,6 +159,48 @@ test('an alarm that ended while PlateWatch was away still ends there', async () 
   expect(await alarms()).toHaveLength(1);
 });
 
+test('pressed in both apps and ended here before PlateWatch heard of it, it ends there and does not come back', async () => {
+  pw.mode = 'down';
+  await settled();
+  const o = await officer(), unseen = await officer();
+  const phoneId = randomUUID();
+  const mine = [sosInPlateWatch(o.number), sosInPlateWatch(unseen.number)];
+  await o.call('alarms', { phoneId, by: 'volume' });
+  await o.call('alarms/cancel', { phoneId, outcome: 'false_alarm' });
+  // Cancelled before the press itself reached this server.
+  await unseen.call('alarms/cancel', { phoneId: randomUUID(), outcome: 'false_alarm' });
+  const before = await alarms();
+  pw.mode = 'ok';
+  await until(() => expect(mine).toMatchObject([{ status: 'cancelled' }, { status: 'cancelled' }]));
+  await settled();
+  expect(await alarms()).toEqual(before);
+});
+
+test('a Code 1 pressed in PlateWatch after an alarm ended here is a new alarm', async () => {
+  pw.mode = 'down';
+  await settled();
+  const o = await officer();
+  const phoneId = randomUUID();
+  await o.call('alarms', { phoneId, by: 'button' });
+  await o.call('alarms/cancel', { phoneId, outcome: 'false_alarm' });
+  await new Promise((r) => { setTimeout(r, 20); });
+  const mine = sosInPlateWatch(o.number);
+  pw.mode = 'ok';
+  await until(async () => expect(await alarms()).toMatchObject([{ outcome: 'false_alarm' }, { raised_by: 'platewatch', ended_at: null }]));
+  await settled();
+  expect(mine.status).toBe('active');
+});
+
+test('more alarms than fit in one exchange all reach PlateWatch', async () => {
+  const { rows } = await c.pool.query(
+    `insert into accounts (role, officer_number, last_name, email, password_hash) select 'officer', 'M' || i, 'MANY', 'm' || i || '@example.gov.au', 'x' from generate_series(1, 230) i returning id`);
+  await c.pool.query("insert into alarms (account_id, phone_id, raised_by) select id, gen_random_uuid(), 'button' from unnest($1::uuid[]) id", [rows.map((r) => r.id)]);
+  await until(() => expect(new Set(pw.code1s.map((x) => x.alarm)).size).toBe(230));
+  // And all of them stay fresh.
+  pw.bodies.length = 0;
+  await until(() => expect(new Set(pw.bodies.flatMap((b) => b.alarms.map((a: any) => a.id))).size).toBe(230));
+});
+
 test('a Code 1 from PlateWatch raises one alarm here, with two servers listening', async () => {
   const o = await officer(), other = await officer();
   sosInPlateWatch(o.number);

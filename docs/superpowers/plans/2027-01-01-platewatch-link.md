@@ -29,7 +29,7 @@ Why one way: one key, one place that retries and one place that warns. PlateWatc
 ## Rules
 
 - Each app raises its own alarm first. The link can fail without delaying either.
-- One active alarm per officer. If both apps raise one from the same volume presses, they are joined, not doubled.
+- One active alarm per officer. If both apps raise one from the same volume presses, they are joined, not doubled. If the officer ends it here before PlateWatch has heard of it, it ends there too and does not come back.
 - Officers are matched by officer number. If a number exists only in PlateWatch, its Code 1 stays in PlateWatch and the administrator page here shows a warning. If it exists only here, PlateWatch still raises the Code 1, with the number.
 - A soft Code 1 is not passed on until it becomes a Code 1.
 - The same phone may sound from both apps. Acknowledging here also silences PlateWatch on that officer's phones.

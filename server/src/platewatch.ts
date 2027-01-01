@@ -30,7 +30,7 @@ interface Link { url: string; key_sealed: string }
 interface Sent { alarms: { id: string; alerts: string[] }[]; ended: { id: string }[]; received: object[] }
 interface Heard {
   linked: { alarm: string; alert: string }[];
-  open: { id: string; officerNumber: string; alarm: string | null }[];
+  open: { id: string; officerNumber: string; raisedAt: number; alarm: string | null }[];
   closed: { id: string; outcome: string | null; closedBy: string | null }[];
 }
 
@@ -154,6 +154,7 @@ export class PlateWatch {
           and ((enabled and $2) or exists (select 1 from platewatch_alarms where told_at is null))
         returning url, key_sealed, enabled and $2 as on`, [this.#me, c.client.licensedPlateWatch]);
     if (!link) return;
+    // Those already under way when the link was switched on.
     if (link.on) await c.pool.query('insert into platewatch_alarms (alarm_id) select id from alarms where ended_at is null on conflict do nothing');
     const sent = await this.#state(c);
     const heard = await exchange(this.#config, link, sent);
@@ -164,7 +165,7 @@ export class PlateWatch {
       if ((await c.pool.query('select 1 from platewatch_alerts where alert_id = $1', [o.id])).rowCount) continue;
       // Its first answer was lost.
       if (o.alarm && await this.#belongs(c, o.id, o.alarm)) continue;
-      if (link.on && !(await raisedInPlateWatch(c, o.id, o.officerNumber))) unknown.add(o.officerNumber);
+      if (link.on && !(await raisedInPlateWatch(c, o.id, o.officerNumber, o.raisedAt))) unknown.add(o.officerNumber);
     }
     const open = heard.open.map((o) => o.id);
     // An officer can have more than one Code 1 there. The alarm ends with the last of them.
@@ -187,12 +188,14 @@ export class PlateWatch {
 
   async #state(c: ClientDb): Promise<Sent> {
     const ALERTS = "coalesce((select json_agg(x.alert_id) from platewatch_alerts x where x.alarm_id = a.id), '[]') as alerts";
+    // New ones first, then a different share of the rest each time, should there ever be more than fit.
     // In this order: an alarm that ends in between is sent as ended, and the next time, not at all.
     const active = await c.pool.query(
       `select a.id, o.officer_number, o.last_name, a.raised_at, ${ALERTS}, p.lat, p.lon, p.accuracy, p.taken_at,
-              coalesce((select json_agg(r.officer_number) from acknowledgements k join accounts r on r.id = k.account_id where k.alarm_id = a.id), '[]') as responders
+              coalesce((select json_agg(r.officer_number order by random()) from acknowledgements k join accounts r on r.id = k.account_id where k.alarm_id = a.id), '[]') as responders
          from platewatch_alarms s join alarms a on a.id = s.alarm_id join accounts o on o.id = a.account_id left join positions p on p.account_id = a.account_id
-        where s.told_at is null and a.ended_at is null order by a.raised_at limit ${MOST}`);
+        where s.told_at is null and a.ended_at is null
+        order by exists (select 1 from platewatch_alerts x where x.alarm_id = a.id), random() limit ${MOST}`);
     const ended = await c.pool.query(
       `select a.id, o.officer_number, a.outcome, ${ALERTS},
               case when e.role = 'administrator' then coalesce(e.display_name, e.last_name) when e.id is null then 'PlateWatch' else e.last_name || ' ' || e.officer_number end as by

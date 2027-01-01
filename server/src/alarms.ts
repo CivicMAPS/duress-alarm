@@ -94,6 +94,11 @@ export async function hasActiveAlarm(c: pg.PoolClient, accountId: string): Promi
   return !!(await activeOf(c, accountId));
 }
 
+/** Noted with the alarm itself, so PlateWatch hears of it however soon it ends or this server restarts. */
+async function share(c: pg.PoolClient, db: ClientDb, alarmId: string): Promise<void> {
+  if (db.client.licensedPlateWatch) await c.query('insert into platewatch_alarms (alarm_id) select $1 from platewatch_link where enabled', [alarmId]);
+}
+
 export async function raiseAlarm(s: OfficerSession, sentId: unknown, by: 'button' | 'volume'): Promise<Answer> {
   const me = s.officer.id, phoneId = phoneIdFrom(sentId);
   const { revision, row } = await change(s.db, async (c) => {
@@ -102,6 +107,7 @@ export async function raiseAlarm(s: OfficerSession, sentId: unknown, by: 'button
     if (!row) {
       await c.query('insert into alarms (account_id, phone_id, raised_by) values ($1, $2, $3)', [me, phoneId, by]);
       row = (await byPhoneId(c, me, phoneId))!;
+      await share(c, s.db, row.id);
     }
     return { changed, row };
   });
@@ -129,9 +135,10 @@ export async function cancelAlarm(s: OfficerSession, sentId: unknown, outcome: O
     // A press the server has not seen yet may still arrive. Recorded as ended, it will alert nobody.
     const active = known ?? await activeOf(c, me);
     if (!known) {
-      await c.query(
+      const { rows } = await c.query<{ id: string }>(
         `insert into alarms (account_id, phone_id, raised_by, raised_at, ended_at, outcome, ended_by)
-         values ($1, $2, 'button', now(), now(), $3, $1)`, [me, phoneId, outcome]);
+         values ($1, $2, 'button', now(), now(), $3, $1) returning id`, [me, phoneId, outcome]);
+      await share(c, s.db, rows[0]!.id);
     }
     if (active) await c.query('update alarms set ended_at = clock_timestamp(), outcome = $2, ended_by = $3 where id = $1', [active.id, outcome, me]);
     return { changed: true, row: (active ? await one(c, 'a.id = $1', [active.id]) : await byPhoneId(c, me, phoneId))! };
@@ -154,13 +161,19 @@ export async function closeAlarm(s: AdminSession, alarmId: string, sentNote: str
   await forgetAfterEnd(s.db);
 }
 
-/** A Code 1 raised in PlateWatch: joins that officer's active alarm or raises one. False when no officer here has that number. */
-export async function raisedInPlateWatch(db: ClientDb, alertId: string, number: string): Promise<boolean> {
+/**
+ * A Code 1 raised in PlateWatch: joins that officer's active alarm or raises one. One from before an ending that
+ * PlateWatch has not heard of yet belongs to that ended alarm, and the next exchange closes it there. False when
+ * no officer here has that number.
+ */
+export async function raisedInPlateWatch(db: ClientDb, alertId: string, number: string, raisedAt: number): Promise<boolean> {
   const { known } = await change(db, async (c) => {
     const { rows: [officer] } = await c.query<{ id: string }>("select id from accounts where role = 'officer' and officer_number = $1", [number]);
     if (!officer) return { changed: false, known: false };
     if ((await c.query('select 1 from platewatch_alerts where alert_id = $1', [alertId])).rowCount) return { changed: false, known: true };
-    const active = await activeOf(c, officer.id);
+    const active = await activeOf(c, officer.id) ?? (await c.query<{ id: string }>(
+      `select a.id from alarms a join platewatch_alarms s on s.alarm_id = a.id
+        where a.account_id = $1 and s.told_at is null and a.ended_at >= $2 order by a.ended_at limit 1`, [officer.id, new Date(raisedAt)])).rows[0];
     const id = active?.id ?? (await c.query<{ id: string }>(
       "insert into alarms (account_id, phone_id, raised_by) values ($1, gen_random_uuid(), 'platewatch') returning id", [officer.id])).rows[0]!.id;
     await c.query('insert into platewatch_alarms (alarm_id) values ($1) on conflict do nothing', [id]);
