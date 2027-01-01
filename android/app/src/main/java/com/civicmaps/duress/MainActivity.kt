@@ -168,7 +168,7 @@ class MainActivity : ComponentActivity() {
             while (!mapWorks(this@MainActivity)) delay(5_000)
             works = true
         }
-        return if (works) { pins, modifier -> AlarmMap(pins, modifier) } else null
+        return if (works) { pins, line, modifier -> AlarmMap(pins, line, modifier) } else null
     }
 
     private val check = CancelCheck(this)

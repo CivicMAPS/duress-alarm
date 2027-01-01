@@ -30,17 +30,20 @@ await client.pool.query(
      ('officer', 'SMITH', '4821', 'smith@example.gov.au', $1, now() + interval '1 hour'), ('officer', 'JONES', '3307', 'jones@example.gov.au', $1, now() + interval '1 hour')`,
   [await hashPassword('temporary password')]);
 
-let app = await buildApp(db, testConfig());
+/** Stands in for Google. */
+const config = testConfig({ router: async () => ({ seconds: 360, metres: 1_400, line: '??_ibE_ibE', walk: false }) });
+let app = await buildApp(db, config);
 await app.listen({ port: 0, host: '127.0.0.1' });
 const port = (app.server.address() as AddressInfo).port;
 
 const look = createServer(async (req, reply) => {
   if (req.url === '/restart' || req.url === '/stop') await app.close();
   if (req.url === '/restart' || req.url === '/start') {
-    app = await buildApp(db, testConfig());
+    app = await buildApp(db, config);
     await app.listen({ port, host: '127.0.0.1' });
   }
   if (req.url === '/positions') return reply.end(String((await client.pool.query('select count(*)::int as n from positions')).rows[0].n));
+  if (req.url === '/routes') return reply.end(String((await client.pool.query('select count(*)::int as n from routes')).rows[0].n));
   const phone = (await listPhones(client, '4821', 1)).rows[0]!;
   reply.end([phone.status, ...phone.problems].join(' '));
 }).listen(0, '127.0.0.1', () => console.log(`http://localhost:${port}/ http://localhost:${(look.address() as AddressInfo).port}/`));

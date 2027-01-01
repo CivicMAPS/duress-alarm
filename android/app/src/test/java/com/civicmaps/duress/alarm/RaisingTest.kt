@@ -9,6 +9,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.civicmaps.duress.DuressApp
 import com.civicmaps.duress.location.Coming
 import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.Way
 import com.civicmaps.duress.session.Session
 import java.util.concurrent.TimeUnit
 import org.junit.After
@@ -243,6 +244,8 @@ class RaisingTest {
         assertEquals("not an old one", "JONES JONES is responding Tap to see who is coming.", popup())
         raising.distances(mapOf("JONES" to Coming(1_900, SystemClock.elapsedRealtime(), Fix(0.0, 0.0, 5f, 0))))
         assertEquals("JONES JONES is responding 1.9 km away. Tap to see who is coming.", popup())
+        raising.distances(mapOf("JONES" to Coming(1_900, SystemClock.elapsedRealtime(), Fix(0.0, 0.0, 5f, 0), Way(360, 2_900, walk = false))))
+        assertEquals("JONES JONES is responding 6 min away. Tap to see who is coming.", popup())
         later(3_100)
         assertNull(popup())
         raising.distances(mapOf("JONES" to Coming(1_800, 0, Fix(0.0, 0.0, 5f, 0))))

@@ -71,7 +71,7 @@ Over the live connection, all added beside the existing ones. Version 0.2.0 igno
 | Phone to server | `{ type: 'position', lat, lon, accuracy, age }`, metres and milliseconds |
 | Server to phone | `{ type: 'positions', alarms: [{ id, officer, responders, route }] }`, active alarms only |
 
-`officer`: `{ lat, lon, accuracy, age }` or null. `responders`: `[{ number, position, distance, seconds }]`, present only for the officer who raised that alarm. `route`: `{ seconds, metres, line }` for this phone's own way there, or null. `seconds` and `route` stay null until Part B.
+`officer`: `{ lat, lon, accuracy, age }` or null. `responders`: `[{ number, position, distance, seconds }]`, present only for the officer who raised that alarm. `route`: `{ seconds, metres, line, walk, age }` for this phone's own way there, or null. Since Part B a responder has `route: { seconds, metres, walk }` or null in place of `seconds`, which was always null.
 
 Sent at most once a second to each phone, and once on connecting. An alarm missing from the list has no positions.
 
@@ -205,11 +205,11 @@ The map key is limited to this app's name and signing certificate. Today every t
 
 **Interfaces – produces:** `type Router = (from: Point, to: Point, walk: boolean) => Promise<Route | null>`.
 
-Request: `POST https://routes.googleapis.com/directions/v2:computeRoutes`, `travelMode` `DRIVE` with `TRAFFIC_AWARE`, or `WALK`; field mask `routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline`; 5-second limit. Results live in memory only. Each responder's route is asked for at most every 30 seconds, by one server copy, held by a database advisory lock. The key is a secret in AWS Secrets Manager, limited to the Routes API, with a daily cap set at Google. The owner enters it in the AWS console.
+Request: `POST https://routes.googleapis.com/directions/v2:computeRoutes`, `travelMode` `DRIVE` with `TRAFFIC_AWARE`, or `WALK`; field mask `routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline`; 5-second limit. Each responder's route is asked for at most every 30 seconds, by one server copy. Results are kept in an unlogged table, `routes`, like positions: live has two servers, and each must show the route the other one found. The row also says when it was last asked for, so no advisory lock is needed. Ending the alarm deletes it, and nothing older than 90 seconds is shown. (The plan first said memory only.) The key is a secret in AWS Secrets Manager, limited to the Routes API, with a daily cap set at Google. The owner enters it in the AWS console.
 
-- [ ] **Step 1: Write the failing tests:** two server copies make one request per responder per 30 seconds; nothing is asked once the alarm has ended, and an answer that arrives later is dropped; walking is asked for only within 1 km; no key, a refusal, a timeout and an empty answer all leave positions and distances working and log no coordinate; 10 failures in a row pause requests for a minute; C5 says "6 min away", C6 and D4 show minutes and road distance, D6 says "6 min to last position", and without a route the straight-line distance returns.
-- [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run every server, AWS and app check.** Expected: PASS.
-- [ ] **Step 5: Commit** "Routes and arrival times".
+- [x] **Step 1: Write the failing tests:** two server copies make one request per responder per 30 seconds; nothing is asked once the alarm has ended, and an answer that arrives later is dropped; walking is asked for only within 1 km; no key, a refusal, a timeout and an empty answer all leave positions and distances working and log no coordinate; 10 failures in a row pause requests for a minute; C5 says "6 min away", C6 and D4 show minutes and road distance, D6 says "6 min to last position", and without a route the straight-line distance returns.
+- [x] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run every server, AWS and app check.** Expected: PASS.
+- [x] **Step 5: Commit** "Routes and arrival times".
 
 ---
 

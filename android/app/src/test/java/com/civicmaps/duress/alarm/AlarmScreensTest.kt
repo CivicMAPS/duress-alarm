@@ -13,7 +13,9 @@ import androidx.compose.ui.test.performClick
 import com.civicmaps.duress.capture
 import com.civicmaps.duress.location.Coming
 import com.civicmaps.duress.location.Fix
+import com.civicmaps.duress.location.MyRoute
 import com.civicmaps.duress.location.Places
+import com.civicmaps.duress.location.Way
 import com.civicmaps.duress.show
 import com.civicmaps.duress.ui.Tokens
 import java.util.TimeZone
@@ -43,7 +45,8 @@ class AlarmScreensTest {
 
     /** The pins last drawn, with their colours. */
     private var pins = emptyList<Pin>()
-    private fun withMap(name: String, page: () -> AlarmPage) = compose.show(name) { AlarmScreen(page(), "4821", true, actions, where) { all, modifier -> pins = all; standIn(all, modifier) } }
+    private var line: String? = null
+    private fun withMap(name: String, page: () -> AlarmPage) = compose.show(name) { AlarmScreen(page(), "4821", true, actions, where) { all, route, modifier -> pins = all; line = route; standIn(all, route, modifier) } }
     private fun drawn() = pins.map { it.name to it.colour }
 
     /** What the phone knows of positions, all in the open ocean. Now is 100 seconds. */
@@ -351,6 +354,57 @@ class AlarmScreensTest {
         compose.onNodeWithText("Cancel alarm").assertIsDisplayed()
         pass(40)
         assertEquals(listOf("42 s", "43 s"), pins.map { it.old })
+    }
+
+    private fun withRoute(way: Way, foundAt: Long = 98_000) { where = where.copy(places = mapOf("b" to where.places["b"]!!.copy(route = MyRoute(way, "??_}@?", foundAt)))) }
+
+    @Test
+    fun `D4 and D6 show the arrival time and the distance by road, and without a route the straight line again`() {
+        where = where.copy(places = officer(3), mine = here)
+        withRoute(Way(360, 2_340, walk = false))
+        withMap("D4-route") { answered }
+        assertEquals("??_}@?", line)
+        shown("6 min")
+        shown("2.3 km by the fastest route")
+        shown("Within 48 m")
+        shown("Powered by Google, ©")
+        for (word in listOf("straight line", "1.9 km", "on foot")) absent(word)
+        where = where.copy(now = 130_000, places = officer(18), mine = here.copy(at = 130_000))
+        withRoute(Way(360, 2_340, walk = false), foundAt = 128_000)
+        compose.capture("D6-route")
+        shown("6 min to last position")
+        where = where.copy(now = 219_000, mine = here.copy(at = 219_000))
+        compose.waitForIdle()
+        absent("6 min to last")
+        assertEquals("a route more than 90 seconds old", null, line)
+        shown("1.9 km to last position")
+        shown("In a straight line")
+        absent("Powered by")
+    }
+
+    @Test
+    fun `on foot it says so, with the warning Google asks for`() {
+        where = where.copy(places = officer(3), mine = here)
+        withRoute(Way(200, 300, walk = true))
+        page("D4-walk", answered)
+        shown("4 min")
+        shown("300 m on foot")
+        shown("Google may not know every footpath.")
+    }
+
+    @Test
+    fun `C6 shows arrival times and distances by road`() {
+        val own = Own.Active(alarm("m", "SMITH", "p", responders = listOf(jones, taylor)))
+        val near = Fix(0.0271, 0.0717, 9f, 97_000)
+        where = where.copy(places = mapOf("m" to Places(Fix(0.01, 0.0717, 12f, 98_000), mapOf("3307" to Coming(1_900, 96_000, near, Way(360, 2_340, walk = false)), "5190" to Coming(200, 96_000, near, Way(200, 300, walk = true))))))
+        page("C6-route", AlarmPage.Mine(own))
+        shown("6 min, 2.3 km, 4 s ago")
+        shown("4 min on foot, 300 m, 4 s ago")
+        shown("Powered by Google, ©")
+        pass(40)
+        shown("Old position: 1.9 km, 44 s ago")
+        absent("6 min")
+        absent("Powered by")
     }
 
     @Test

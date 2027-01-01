@@ -33,9 +33,11 @@ import com.civicmaps.duress.R
 import com.civicmaps.duress.location.Fix
 import com.civicmaps.duress.location.OLD_MS
 import com.civicmaps.duress.location.Places
+import com.civicmaps.duress.location.ROUTE_OLD_MS
 import com.civicmaps.duress.location.age
 import com.civicmaps.duress.location.distance
 import com.civicmaps.duress.location.metres
+import com.civicmaps.duress.location.minutes
 import com.civicmaps.duress.ui.AppHeader
 import com.civicmaps.duress.ui.Body
 import com.civicmaps.duress.ui.Civic
@@ -52,6 +54,7 @@ import com.civicmaps.duress.ui.SettingRow
 import com.civicmaps.duress.ui.StatusBadge
 import com.civicmaps.duress.ui.StatusKind
 import com.civicmaps.duress.ui.Tokens
+import java.time.Year
 import kotlin.math.ceil
 import kotlinx.coroutines.delay
 
@@ -66,6 +69,7 @@ class AlarmActions(
  */
 data class Where(val now: Long, val places: Map<String, Places> = emptyMap(), val mine: Fix? = null, val allowed: Boolean = true, val directions: Boolean = true) {
     fun old(at: Long) = now - at > OLD_MS
+    fun route(alarm: String) = places[alarm]?.route?.takeIf { now - it.at <= ROUTE_OLD_MS }
     fun ago(at: Long) = "${age(now - at)} ago"
 }
 
@@ -104,11 +108,18 @@ private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions, where:
                     RowCard(*coming.map<Responder, @Composable () -> Unit> {
                         {
                             val at = places.coming[it.number]
-                            val sub = if (at == null) "Answered ${clock(it.at, seconds = true)}" else "${distance(at.metres)}, ${where.ago(at.at)}"
-                            if (at != null && where.old(at.at)) SettingRow(R.drawable.ic_navigation, it.who, "Old position: $sub", subColor = StatusKind.Warning.text) { Responding() }
+                            val old = at != null && where.old(at.at)
+                            val way = at?.way?.takeUnless { old }
+                            val sub = when {
+                                at == null -> "Answered ${clock(it.at, seconds = true)}"
+                                way != null -> "${minutes(way.seconds)}${if (way.walk) " on foot" else ""}, ${distance(way.metres)}, ${where.ago(at.at)}"
+                                else -> "${distance(at.metres)}, ${where.ago(at.at)}"
+                            }
+                            if (old) SettingRow(R.drawable.ic_navigation, it.who, "Old position: $sub", subColor = StatusKind.Warning.text) { Responding() }
                             else SettingRow(R.drawable.ic_navigation, it.who, sub) { Responding() }
                         }
                     }.toTypedArray())
+                    if (coming.any { places.coming[it.number]?.run { way != null && !where.old(at) } == true }) ByGoogle()
                 } else if (own.alarm.otherPhones == 0) {
                     Notice(StatusKind.Warning, "No other phone can sound your alarm", "Your alarm was sent, but nobody can hear it. Use your radio.")
                 } else {
@@ -125,7 +136,7 @@ private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions, where:
     }
     if (map == null || active == null || you == null) return@Screen Body(end, content)
     val coming = active.alarm.responders.mapNotNull { r -> seen.coming[r.number]?.let { pin(r.who, Tokens.StatusActive, it.fix, where) } }
-    MapBody({ map(listOf(you) + coming, Modifier.fillMaxSize()) }, over = {}, end, content)
+    MapBody({ map(listOf(you) + coming, null, Modifier.fillMaxSize()) }, over = {}, end, content)
 }
 
 private fun pin(name: String, colour: Color, at: Fix, where: Where) = Pin(name, colour, at, if (where.old(at.at)) age(where.now - at.at) else null)
@@ -224,11 +235,11 @@ private fun OneAlarm(alarm: Alarm, telling: Boolean, me: String, actions: AlarmA
     if (map != null && at != null) {
         val you = where.mine?.takeIf { answered && !where.old(it.at) }?.let { pin("You", Tokens.StatusActive, it, where) }
         val pins = listOfNotNull(pin(alarm.who, Tokens.StatusEmergency, at, where), you)
-        return@Screen MapBody({ map(pins, Modifier.fillMaxSize()) }, over = { if (alarm.responding) AlsoResponding(alarm, me) }, end) {
+        return@Screen MapBody({ map(pins, where.route(alarm.id)?.line, Modifier.fillMaxSize()) }, over = { if (alarm.responding) AlsoResponding(alarm, me) }, end) {
             if (telling) NotToldYet(alarm)
             if (!answered) Text("Raised ${clock(alarm.raisedAt, seconds = true)}", style = Civic.body, color = Tokens.Neutral900)
             if (where.old(at.at)) OldPosition(alarm, at, where)
-            HowFar(at, answered, where)
+            HowFar(alarm, at, answered, where)
             WhoResponds(alarm, me)
             if (answered && !where.allowed) LocationOff(actions, seen = where.mine != null)
         }
@@ -264,18 +275,24 @@ private fun WhereOfficerIs(alarm: Alarm, at: Fix?, answered: Boolean, where: Whe
         return if (long) Notice(StatusKind.Warning, "No position yet. Ask by radio.", "Still trying.") else Notice(StatusKind.Neutral, "Locating ${alarm.lastName}")
     }
     if (where.old(at.at)) OldPosition(alarm, at, where)
-    InfoCard { HowFar(at, answered, where) }
+    InfoCard { HowFar(alarm, at, answered, where) }
 }
 
 @Composable
 private fun OldPosition(alarm: Alarm, at: Fix, where: Where) =
     Notice(StatusKind.Warning, "Position is ${age(where.now - at.at)} old", "${alarm.lastName} may have moved. Still trying to update.")
 
+/** Google asks for these words wherever its routes are shown. */
 @Composable
-private fun HowFar(at: Fix, answered: Boolean, where: Where) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun ByGoogle() = Text("Powered by Google, ©${Year.now()} Google", style = Civic.small, color = Tokens.Neutral600)
+
+@Composable
+private fun HowFar(alarm: Alarm, at: Fix, answered: Boolean, where: Where) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     val old = where.old(at.at)
     Column(Modifier.weight(1f)) {
-        val far = where.mine?.takeUnless { where.old(it.at) }?.let { distance(metres(it, at)) + if (old) " to last position" else " away" }
+        val way = if (answered) where.route(alarm.id)?.way else null
+        val straight = where.mine?.takeUnless { where.old(it.at) }?.let { distance(metres(it, at)) }
+        val far = if (way != null) minutes(way.seconds) + if (old) " to last position" else "" else straight?.let { it + if (old) " to last position" else " away" }
         val title = when {
             !answered -> "Position found"
             far != null -> far
@@ -283,8 +300,15 @@ private fun HowFar(at: Fix, answered: Boolean, where: Where) = Row(verticalAlign
             else -> "Distance not known"
         }
         Text(title, style = if (answered && far != null && !old) Civic.display else Civic.title, color = Tokens.Neutral900)
-        if (answered && far != null) Text("In a straight line", style = Civic.body, color = Tokens.Neutral900)
+        val how = when {
+            way != null -> "${distance(way.metres)} ${if (way.walk) "on foot" else "by the fastest route"}"
+            answered && straight != null -> "In a straight line"
+            else -> null
+        }
+        if (how != null) Text(how, style = Civic.body, color = Tokens.Neutral900)
         Text(within(at), style = Civic.body, color = Tokens.Neutral900)
+        if (way?.walk == true) Text("Google may not know every footpath.", style = Civic.small, color = Tokens.Neutral600)
+        if (way != null) ByGoogle()
     }
     if (!old) StatusBadge(StatusKind.Ok, R.drawable.ic_map_pin, where.ago(at.at).uppercase())
 }

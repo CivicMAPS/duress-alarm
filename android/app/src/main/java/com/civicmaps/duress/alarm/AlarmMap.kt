@@ -44,14 +44,18 @@ import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.MapsInitializer
 import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.JointType
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.RoundCap
+import com.google.maps.android.PolyUtil
 import com.google.maps.android.compose.CameraMoveStartedReason
 import com.google.maps.android.compose.Circle
 import com.google.maps.android.compose.ComposeMapColorScheme
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.MarkerComposable
+import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
 import kotlin.math.ceil
@@ -63,27 +67,32 @@ import kotlin.math.min
 /** Someone on the map. [old] is the age of the position, once it is old enough to warn about. */
 data class Pin(val name: String, val colour: Color, val at: Fix, val old: String? = null)
 
-/** Draws the map. Tests pass a stand-in, because Google's map does not draw without a phone. */
-typealias DrawMap = @Composable (List<Pin>, Modifier) -> Unit
+/** Draws the map, with the line of this phone's own route if there is one. Tests pass a stand-in, because Google's map does not draw without a phone. */
+typealias DrawMap = @Composable (List<Pin>, String?, Modifier) -> Unit
+
+/** The points of a route, as Google writes it. */
+fun points(line: String?): List<LatLng> = if (line == null) emptyList() else runCatching { PolyUtil.decode(line) }.getOrDefault(emptyList())
 
 class Area(val south: Double, val west: Double, val north: Double, val east: Double)
 
 private const val METRES_PER_DEGREE = 111_320
 private const val STREETS_AROUND = 200f
 
-/** Holds every pin with its circle, and never less than a few streets. */
-fun area(pins: List<Pin>): Area {
+/** Holds the route and every pin with its circle, and never less than a few streets. */
+fun area(pins: List<Pin>, route: List<LatLng>): Area {
     fun tall(pin: Pin) = maxOf(pin.at.accuracy, STREETS_AROUND).toDouble() / METRES_PER_DEGREE
     fun wide(pin: Pin) = tall(pin) / cos(Math.toRadians(pin.at.lat)).coerceAtLeast(0.01)
-    return Area(pins.minOf { it.at.lat - tall(it) }, pins.minOf { it.at.lon - wide(it) }, pins.maxOf { it.at.lat + tall(it) }, pins.maxOf { it.at.lon + wide(it) })
+    val lats = pins.flatMap { listOf(it.at.lat - tall(it), it.at.lat + tall(it)) } + route.map { it.latitude }
+    val lons = pins.flatMap { listOf(it.at.lon - wide(it), it.at.lon + wide(it)) } + route.map { it.longitude }
+    return Area(lats.min(), lons.min(), lats.max(), lons.max())
 }
 
-/** Moves the view for someone new, but never once the officer has moved it. */
+/** Moves the view for someone new and for the first route, but never once the officer has moved it. */
 class Fit {
     private var seen = emptySet<String>()
 
-    fun due(pins: List<Pin>, touched: Boolean): Boolean {
-        val names = pins.map { it.name }.toSet()
+    fun due(pins: List<Pin>, route: Boolean, touched: Boolean): Boolean {
+        val names = pins.map { it.name }.toSet() + if (route) setOf("route") else emptySet()
         val fresh = !seen.containsAll(names)
         seen = seen + names
         return fresh && !touched
@@ -117,7 +126,8 @@ private fun Name(pin: Pin, modifier: Modifier = Modifier) = Column(
 
 /** Google's map. */
 @Composable
-fun AlarmMap(pins: List<Pin>, modifier: Modifier = Modifier) {
+fun AlarmMap(pins: List<Pin>, line: String?, modifier: Modifier = Modifier) {
+    val route = remember(line) { points(line) }
     val trial = MapTrial(LocalContext.current)
     DisposableEffect(Unit) {
         trial.start()
@@ -129,9 +139,9 @@ fun AlarmMap(pins: List<Pin>, modifier: Modifier = Modifier) {
     var touched by remember { mutableStateOf(false) }
     if (camera.isMoving && camera.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE) touched = true
     val room = with(LocalDensity.current) { 56.dp.roundToPx() }
-    LaunchedEffect(pins.map { it.name }, size) {
-        if (size.width == 0 || size.height == 0 || !fit.due(pins, touched)) return@LaunchedEffect
-        val area = area(pins)
+    LaunchedEffect(pins.map { it.name }, route.isEmpty(), size) {
+        if (size.width == 0 || size.height == 0 || !fit.due(pins, route.isNotEmpty(), touched)) return@LaunchedEffect
+        val area = area(pins, route)
         val bounds = LatLngBounds(LatLng(area.south, area.west), LatLng(area.north, area.east))
         // With its size given, this also works before the map has been laid out.
         camera.move(CameraUpdateFactory.newLatLngBounds(bounds, size.width, size.height, min(room, min(size.width, size.height) / 4)))
@@ -141,6 +151,7 @@ fun AlarmMap(pins: List<Pin>, modifier: Modifier = Modifier) {
         cameraPositionState = camera, contentDescription = spoken(pins), mapColorScheme = ComposeMapColorScheme.DARK, onMapLoaded = trial::end,
         uiSettings = MapUiSettings(compassEnabled = false, indoorLevelPickerEnabled = false, mapToolbarEnabled = false, myLocationButtonEnabled = false, rotationGesturesEnabled = false, tiltGesturesEnabled = false, zoomControlsEnabled = false),
     ) {
+        if (route.isNotEmpty()) Polyline(route, color = Tokens.AccentLight, width = with(LocalDensity.current) { 7.dp.toPx() }, jointType = JointType.ROUND, startCap = RoundCap(), endCap = RoundCap())
         for (pin in pins) key(pin.name) {
             Circle(pin.at.point, radius = pin.at.accuracy.toDouble(), fillColor = pin.colour.copy(alpha = 0.25f), strokeColor = pin.colour, strokeWidth = 3f)
             MarkerComposable(pin.name, pin.colour, pin.old.orEmpty(), state = rememberUpdatedMarkerState(pin.at.point), contentDescription = pin.name, anchor = Offset(0.5f, 0.5f), onClick = { true }) { PinMark(pin) }

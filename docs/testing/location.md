@@ -1,6 +1,6 @@
 # Phone test: location
 
-For the S26 Ultra, with the test copy ("Duress TEST") version 0.3.0. **Keep using your radio. This is not for emergencies yet.**
+For the S26 Ultra, with the test copy ("Duress TEST") version 0.4.0. **Keep using your radio. This is not for emergencies yet.**
 
 Before you start:
 
@@ -39,5 +39,22 @@ Needs a second S26 Ultra, signed on as a second invented officer. "A" raises, "B
 | 16 | A: aeroplane mode on for 1 minute | B, after 30 seconds: an amber "Position is … old", and "… to last position" |
 | 17 | B: turn Location off | B sees "Location is off or limited", and after 30 seconds no distance. A still sees that B is responding |
 | 18 | A cancels | B: "Alarm ended", and "All locations from this alarm have been deleted" |
+
+## Part 3: the map and arrival times
+
+Needs both Google keys: the map's (`android/README.md`) for steps 19 to 23, the routes' (`deploy/aws/README.md`) for steps 24 to 28. Steps 24 to 28 need two phones, at least 2 km apart by road. Without the keys the app shows the pages of parts 1 and 2.
+
+| # | Do this | Expect |
+|---|---|---|
+| 19 | Raise an alarm outdoors and open the app | A dark map with your mark, "You", and a circle |
+| 20 | Move and zoom the map, then wait 10 seconds | It stays where you put it |
+| 21 | Aeroplane mode on for 1 minute | The map stays, streets may be missing. The age keeps counting |
+| 22 | Cancel, raise again with aeroplane mode on, and open the app | It opens at once, with or without streets. Turn aeroplane mode off: the alarm is sent |
+| 23 | B acknowledges an alarm from A | B sees both marks with names, and A sees B |
+| 24 | A looks at the pop-up when B acknowledges | First the distance, then "… min away" |
+| 25 | B looks at the page | Minutes, the distance "by the fastest route", and a light line along the streets |
+| 26 | B drives towards A, with someone else driving | The minutes and the line follow, at the latest after about 30 seconds |
+| 27 | A: aeroplane mode on for 1 minute | B, after 30 seconds: "… min to last position" |
+| 28 | B walks the last few hundred metres | Minutes, now "on foot" when that is faster |
 
 Send back the numbers that did not match, and what you saw.

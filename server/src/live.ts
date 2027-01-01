@@ -5,7 +5,7 @@ import type { Config } from './config.ts';
 import type { ClientDb } from './clients.ts';
 import type { Database, Queryable } from './db.ts';
 import { minAppVersion, type OfficerSession } from './officers.ts';
-import { positionsFor, readPositions, savePosition, sweepPositions } from './positions.ts';
+import { claimRoutes, positionsFor, readPositions, savePosition, saveRoute, sweepPositions } from './positions.ts';
 import { saveReadiness } from './readiness.ts';
 
 const CHANNEL = 'duress';
@@ -23,6 +23,9 @@ interface Waiting { db: ClientDb; everyone: boolean; phones: Set<Phone> }
 interface List { read(db: ClientDb): Promise<(accountId: string) => object>; gapMs: number; waiting: Map<string, Waiting> }
 /** The newest position of each officer, still to be written. */
 interface Unsaved { db: ClientDb; newest: Map<string, { phone: Phone; sent: Record<string, unknown>; at: number }> }
+
+/** In a straight line. Further away, walking is never faster. */
+const WALK_WITHIN_M = 1_000;
 
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
@@ -47,6 +50,8 @@ export class Live {
     },
   };
   #unsaved = new Map<string, Unsaved>();
+  /** Clients whose routes are being looked at. */
+  #routing = new Set<string>();
   #listener: pg.Client | undefined;
   #timer: NodeJS.Timeout | undefined;
   #sweeper: NodeJS.Timeout | undefined;
@@ -159,8 +164,23 @@ export class Live {
         const age = typeof sent.age === 'number' ? sent.age + Date.now() - at : sent.age;
         if (await savePosition(phone.session, { ...sent, age })) saved = true;
       }
-      if (saved) await notify(u.db.pool, { kind: 'positions', clientId: u.db.client.id });
+      if (!saved) continue;
+      await notify(u.db.pool, { kind: 'positions', clientId: u.db.client.id });
+      this.#quietly(this.#findRoutes(u.db));
     }
+  }
+
+  /** Nothing waits for this. Without an answer, distances stay in a straight line. */
+  async #findRoutes(db: ClientDb): Promise<void> {
+    const { router } = this.#config, id = db.client.id;
+    if (!router || this.#routing.has(id)) return;
+    this.#routing.add(id);
+    const due = await claimRoutes(db).finally(() => this.#routing.delete(id));
+    await Promise.all(due.map(async (d) => {
+      const ways = await Promise.all([router(d.from, d.to, false), d.metres < WALK_WITHIN_M ? router(d.from, d.to, true) : null]);
+      const best = ways.filter((w) => w !== null).sort((a, b) => a.seconds - b.seconds)[0];
+      if (best && await saveRoute(db, d, best)) await notify(db.pool, { kind: 'positions', clientId: id });
+    }));
   }
 
   async #sweep(): Promise<void> {

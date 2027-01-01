@@ -55,6 +55,17 @@ GitHub, Actions, Deploy, Run workflow, on `main`. First choose **Show what would
 
 Then confirm the email AWS sends, or alarms go nowhere. Set up each client by running `new-client.sh` in CloudShell. `RunCommand` in the output runs the other commands in `server/README.md`. Never run `make-password` there: its output would be kept in the log.
 
+## The Google key for routes
+
+Optional. Without it phones show the distance in a straight line, and no arrival time. Use a key apart from the map's, because this one is never in an app.
+
+1. In Google Cloud, switch on **Routes API** and make an API key. Limit it to Routes API.
+2. Under Quotas for Routes API, set a daily limit for computing routes, such as 1,000. Five responders in a 15-minute alarm use about 150, and up to twice that within 1 km.
+3. In the AWS console, region Sydney: Secrets Manager, the secret described as "the Google key for routes", Retrieve secret value, Edit, Plaintext. Replace `not-set` with the key. Nothing else, no quotes.
+4. The server reads it when it starts: ECS, the cluster, the service, Update, tick **Force new deployment**, Update.
+
+If the server log says `error routes 403`, the key or its limits are wrong. `routes paused for a minute` follows ten failures in a row.
+
 ## Monthly cost
 
 Sydney, from the AWS public price list on 31/12/2026, in US dollars before GST, for a 730-hour month.
@@ -68,7 +79,7 @@ Sydney, from the AWS public price list on 31/12/2026, in US dollars before GST, 
 | Load balancer | 0.0252 per hour | 18.40 | 18.40 |
 | Load balancer use, 1 unit at most for a small client | 0.008 per hour | 5.84 | 5.84 |
 | Public addresses: 2 load balancer, and 1 per server | 0.005 per hour each | 10.95 | 14.60 |
-| Secrets: 2 | 0.40 each | 0.80 | 0.80 |
+| Secrets: 3 | 0.40 each | 1.20 | 1.20 |
 | Alarms: 4 or 5 | 0.10 each | 0.40 | 0.50 |
 | **Total** | | **about 75** | **about 117** |
 

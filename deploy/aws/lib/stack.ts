@@ -77,6 +77,13 @@ export class DuressStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
+    // Google's key for routes. The owner enters it in the AWS console, so it is never in GitHub. Deploying
+    // leaves the entered key alone as long as this text stays the same.
+    const routesKey = new Secret(this, 'RoutesKey', {
+      description: 'Duress Alarm: the Google key for routes and arrival times. See deploy/aws/README.md.',
+      secretStringValue: cdk.SecretValue.unsafePlainText('not-set'),
+    });
+
     // Records only ever name this exact domain, so the name of the zone above it is not needed.
     const zone = HostedZone.fromHostedZoneAttributes(this, 'Zone', { hostedZoneId: props.hostedZoneId, zoneName: props.domainName });
     const fromDb = (field: string) => ecs.Secret.fromSecretsManager(db.secret!, field);
@@ -113,6 +120,7 @@ export class DuressStack extends cdk.Stack {
         secrets: {
           PGHOST: fromDb('host'), PGPORT: fromDb('port'), PGUSER: fromDb('username'), PGPASSWORD: fromDb('password'), PGDATABASE: fromDb('dbname'),
           DURESS_SECRET_KEY: ecs.Secret.fromSecretsManager(key),
+          DURESS_ROUTES_KEY: ecs.Secret.fromSecretsManager(routesKey),
         },
         logDriver: new ecs.AwsLogDriver({ streamPrefix: 'duress', logRetention: RetentionDays.ONE_MONTH }),
       },

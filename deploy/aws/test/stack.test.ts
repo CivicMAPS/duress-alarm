@@ -80,18 +80,24 @@ test('only the server can reach the database', () => {
 });
 
 test('secrets come from Secrets Manager and never sit in plain settings', () => {
-  expect(container.Secrets.map((s: { Name: string }) => s.Name).sort()).toEqual(['DURESS_SECRET_KEY', 'PGDATABASE', 'PGHOST', 'PGPASSWORD', 'PGPORT', 'PGUSER']);
+  expect(container.Secrets.map((s: { Name: string }) => s.Name).sort()).toEqual(['DURESS_ROUTES_KEY', 'DURESS_SECRET_KEY', 'PGDATABASE', 'PGHOST', 'PGPASSWORD', 'PGPORT', 'PGUSER']);
   const plain = Object.fromEntries(container.Environment.map((e: { Name: string; Value: unknown }) => [e.Name, e.Value]));
   expect(plain).toEqual({ PORT: '8787', DURESS_PUBLIC_URL: `https://${DOMAIN}`, DURESS_TRUSTED_PROXIES: '10.0.0.0/16', DURESS_DB_CA_FILE: '/app/rds-ca.pem' });
 });
 
 test('the generated key is 64 hexadecimal characters, as the server requires', () => {
-  const key = only('AWS::SecretsManager::Secret').map((s) => s.GenerateSecretString).find((g) => g.PasswordLength === 64);
+  const key = only('AWS::SecretsManager::Secret').map((s) => s.GenerateSecretString).find((g) => g?.PasswordLength === 64);
   expect(key).toMatchObject({ ExcludePunctuation: true, ExcludeUppercase: true, ExcludeCharacters: 'ghijklmnopqrstuvwxyz' });
 });
 
+test('the routes key starts as "not-set", which the server takes as none, until the owner enters it', () => {
+  const secret = only('AWS::SecretsManager::Secret').filter((s) => s.SecretString);
+  expect(secret).toMatchObject([{ SecretString: 'not-set' }]);
+  const from = container.Secrets.find((s: { Name: string }) => s.Name === 'DURESS_ROUTES_KEY').ValueFrom.Ref;
+  expect(t.findResources('AWS::SecretsManager::Secret')[from]!.Properties.SecretString).toBe('not-set');
+});
 test('losing the stack does not lose the key', () => {
-  const kept = Object.values(t.findResources('AWS::SecretsManager::Secret')).filter((s) => s.Properties.GenerateSecretString.PasswordLength === 64);
+  const kept = Object.values(t.findResources('AWS::SecretsManager::Secret')).filter((s) => s.Properties.GenerateSecretString?.PasswordLength === 64);
   expect(kept[0]!.DeletionPolicy).toBe('Retain');
 });
 

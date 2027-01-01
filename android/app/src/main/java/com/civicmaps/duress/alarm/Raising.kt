@@ -9,6 +9,7 @@ import com.civicmaps.duress.R
 import com.civicmaps.duress.location.Coming
 import com.civicmaps.duress.location.OLD_MS
 import com.civicmaps.duress.location.distance
+import com.civicmaps.duress.location.minutes
 
 /**
  * Both ways to raise an alarm, and what the officer then sees and feels: no sound, no red and nothing
@@ -24,7 +25,7 @@ class Raising(private val context: Context, private val desk: AlarmDesk, private
     private var before: Own? = null
     private var announced = emptySet<String>()
 
-    /** The number of the one responder now being announced, until their distance is added. */
+    /** The number of the one responder now being announced, until their arrival time is added. */
     private var placing: String? = null
 
     /** May be called again at any time, such as after a setting or the screen changed. */
@@ -110,12 +111,12 @@ class Raising(private val context: Context, private val desk: AlarmDesk, private
         }
     }
 
-    /** How far away each responder is, by number. It comes a little after the news that they are responding. */
+    /** How far away each responder is, by number. It comes a little after the news that they are responding, and the minutes after that. */
     fun distances(coming: Map<String, Coming>) {
         val at = coming[placing ?: return] ?: return
         if (SystemClock.elapsedRealtime() - at.at > OLD_MS) return
-        if (placing in announced) popup.say("${distance(at.metres)} away. $TAP")
-        placing = null
+        if (placing in announced) popup.say("${at.way?.let { minutes(it.seconds) } ?: distance(at.metres)} away. $TAP")
+        if (at.way != null) placing = null
     }
 
     private fun quiet() {

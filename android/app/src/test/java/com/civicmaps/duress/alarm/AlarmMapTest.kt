@@ -32,9 +32,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /** Google's map does not draw without a phone, so this puts the same pins on a plain background, north up. */
-val standIn: DrawMap = { pins, modifier ->
+val standIn: DrawMap = { pins, line, modifier ->
     BoxWithConstraints(modifier.background(Tokens.MapCanvas)) {
-        val area = area(pins)
+        val area = area(pins, points(line))
         for (pin in pins) {
             val x = maxWidth * ((pin.at.lon - area.west) / (area.east - area.west)).toFloat()
             val y = maxHeight * ((area.north - pin.at.lat) / (area.north - area.south)).toFloat()
@@ -63,20 +63,29 @@ class AlarmMapTest {
 
     @Test
     fun `the view holds every pin with its circle, and shows some streets around a single one`() {
-        val both = area(listOf(officer, you))
+        val both = area(listOf(officer, you), emptyList())
         assertTrue(both.north > 0.0204 && both.south < 0.0 && both.west < 0.0496 && both.east > 0.07)
-        val one = area(listOf(you))
+        val one = area(listOf(you), emptyList())
         assertEquals("about 400 m from top to bottom", 400.0, (one.north - one.south) * 111_320, 20.0)
+    }
+
+    @Test
+    fun `the view holds the whole route, and a line that makes no sense is no line`() {
+        val line = points("??_ibE_ibE") // From 0, 0 to 1, 1.
+        assertEquals(listOf(0.0 to 0.0, 1.0 to 1.0), line.map { it.latitude to it.longitude })
+        assertTrue(area(listOf(you), line).run { north >= 1.0 && east >= 1.0 && south < 0.0 && west <= 0.0 })
+        for (wrong in listOf(null, "", "_", "~~~~~~~~~~~~~~~~~~~~")) assertTrue("$wrong", points(wrong).all { it.latitude in -90.0..90.0 } && points(wrong).size < 3)
     }
 
     @Test
     fun `the view moves by itself for someone new, and never once the officer has moved it`() {
         val fit = Fit()
-        assertTrue(fit.due(listOf(officer), touched = false))
-        assertFalse("the same people", fit.due(listOf(officer.copy(at = you.at)), touched = false))
-        assertTrue(fit.due(listOf(officer, you), touched = false))
-        assertFalse("someone left", fit.due(listOf(officer), touched = false))
-        assertFalse(fit.due(listOf(officer, you, you.copy(name = "TAYLOR 5190")), touched = true))
+        assertTrue(fit.due(listOf(officer), route = false, touched = false))
+        assertFalse("the same people", fit.due(listOf(officer.copy(at = you.at)), route = false, touched = false))
+        assertTrue(fit.due(listOf(officer, you), route = false, touched = false))
+        assertFalse("someone left", fit.due(listOf(officer), route = false, touched = false))
+        assertFalse(fit.due(listOf(officer, you, you.copy(name = "TAYLOR 5190")), route = true, touched = true))
+        Fit().run { due(listOf(you), route = false, touched = false); assertTrue("the first route", due(listOf(you), route = true, touched = false)) }
     }
 
     @Test
