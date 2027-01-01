@@ -6,6 +6,7 @@ import { tx } from './db.ts';
 import { notify } from './live.ts';
 import { endSessions } from './officers.ts';
 import { hashPassword, TEMPORARY_HOURS, temporaryPassword } from './passwords.ts';
+import { linkSettings } from './platewatch.ts';
 import { Refusal } from './refusal.ts';
 
 export interface AccountInput { role: 'officer' | 'administrator'; lastName: string; displayName?: string; number?: string; email: string }
@@ -114,10 +115,10 @@ export async function listAdministrators(s: AdminSession) {
   return rows;
 }
 
-export async function readSettings(s: AdminSession): Promise<Settings & { licensedPlateWatch: boolean }> {
+export async function readSettings(s: AdminSession): Promise<Settings & { licensedPlateWatch: boolean; platewatch: { setUp: boolean; on: boolean } }> {
   const { rows } = await s.db.pool.query(
     'select min_app_version as "minAppVersion", recovery_name as "recoveryName", recovery_contact as "recoveryContact" from settings');
-  return { ...rows[0], licensedPlateWatch: s.db.client.licensedPlateWatch };
+  return { ...rows[0], licensedPlateWatch: s.db.client.licensedPlateWatch, platewatch: await linkSettings(s.db) };
 }
 
 export async function changeSettings(s: AdminSession, change: { minAppVersion?: string; recoveryName?: string; recoveryContact?: string }): Promise<void> {

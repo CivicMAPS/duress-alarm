@@ -14,6 +14,9 @@ export interface Config {
   pingMs: number;
   /** Finds routes. Without it there are straight-line distances only. */
   router?: Router;
+  /** How often PlateWatch is asked, and how long it has to answer. */
+  linkMs: number;
+  linkTimeoutMs: number;
   databaseUrl?: string;
   databaseCa?: string;
   log: (line: string) => void;
@@ -25,19 +28,26 @@ const need = (env: NodeJS.ProcessEnv, name: string): string => {
   return value;
 };
 
-export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  // Secrets Manager makes text, not bytes: 64 hexadecimal characters.
+// Secrets Manager makes text, not bytes: 64 hexadecimal characters.
+export function readSecretKey(env: NodeJS.ProcessEnv = process.env): Buffer {
   const key = need(env, 'DURESS_SECRET_KEY');
   if (!/^[0-9a-f]{64}$/i.test(key)) throw new Error('DURESS_SECRET_KEY must be 64 hexadecimal characters.');
+  return Buffer.from(key, 'hex');
+}
+
+export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const secretKey = readSecretKey(env);
   const log = (line: string) => console.log(line);
   // AWS makes the secret with this text in it, until someone enters the key.
   const routesKey = env.DURESS_ROUTES_KEY?.trim();
   return {
     port: Number(env.PORT ?? 8787),
     publicUrl: new URL(need(env, 'DURESS_PUBLIC_URL')).origin,
-    secretKey: Buffer.from(key, 'hex'),
+    secretKey,
     ...(env.DURESS_TRUSTED_PROXIES ? { trustedProxies: env.DURESS_TRUSTED_PROXIES } : {}),
     pingMs: 30_000,
+    linkMs: 2_000,
+    linkTimeoutMs: 5_000,
     ...(routesKey && routesKey !== 'not-set' ? { router: googleRouter(routesKey, log) } : {}),
     ...databaseConfig(env),
     log,
@@ -53,5 +63,5 @@ export function databaseConfig(env: NodeJS.ProcessEnv = process.env): { database
 }
 
 export function testConfig(change: Partial<Config> = {}): Config {
-  return { port: 0, publicUrl: 'https://duress.test', secretKey: randomBytes(32), pingMs: 30_000, log: () => {}, ...change };
+  return { port: 0, publicUrl: 'https://duress.test', secretKey: randomBytes(32), pingMs: 30_000, linkMs: 2_000, linkTimeoutMs: 5_000, log: () => {}, ...change };
 }

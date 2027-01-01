@@ -2,12 +2,13 @@ import type { FastifyInstance } from 'fastify';
 import type { AdminSession } from '../administrators.ts';
 import { closeAlarm } from '../alarms.ts';
 import type { ClientDb } from '../clients.ts';
+import { linkHealth } from '../platewatch.ts';
 import { onePhone } from '../readiness.ts';
 import { body, text } from './schema.ts';
 
 const SELECT = `
   select a.id, a.account_id, o.last_name, o.officer_number, a.raised_at, a.raised_by, a.ended_at, a.outcome, a.note,
-         case when e.role = 'administrator' then coalesce(e.display_name, e.last_name) else e.last_name || ' ' || e.officer_number end as ended_by`;
+         case when a.outcome = 'closed_in_platewatch' then 'PlateWatch' when e.role = 'administrator' then coalesce(e.display_name, e.last_name) else e.last_name || ' ' || e.officer_number end as ended_by`;
 const FROM = 'from alarms a join accounts o on o.id = a.account_id left join accounts e on e.id = a.ended_by';
 
 const common = (r: Record<string, any>) => ({
@@ -39,7 +40,7 @@ async function records(c: ClientDb, page: number) {
 export function adminAlarmRoutes(app: FastifyInstance): void {
   const admin = (req: object) => (req as { admin: AdminSession }).admin;
 
-  app.get('/api/admin/alarms', async (req) => ({ alarms: await current(admin(req).db) }));
+  app.get('/api/admin/alarms', async (req) => ({ alarms: await current(admin(req).db), platewatch: await linkHealth(admin(req).db) }));
 
   app.post<{ Params: { id: string }; Body: { note: string } }>('/api/admin/alarms/:id/close',
     { schema: { params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } }, body: body({ note: text(500) }) } },

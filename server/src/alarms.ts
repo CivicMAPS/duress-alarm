@@ -17,7 +17,7 @@ export type Outcome = (typeof OUTCOMES)[number];
 interface Responder { id: string; lastName: string; number: string; at: string }
 export interface AlarmRow {
   id: string; accountId: string; phoneId: string; lastName: string; number: string; raisedAt: string;
-  endedAt: string | null; outcome: Outcome | 'closed_by_administrator' | null; endedBy: string | null; responders: Responder[];
+  endedAt: string | null; outcome: Outcome | 'closed_by_administrator' | 'closed_in_platewatch' | null; endedBy: string | null; responders: Responder[];
   /** Other phones that can sound this alarm now. Null once it has ended. */
   otherPhones: number | null;
 }
@@ -38,7 +38,7 @@ function phoneIdFrom(sent: unknown): string {
 // A phone is silent during its own officer's alarm. The two settings are the ones its siren cannot do without.
 const SELECT = `
   select a.id, a.account_id, a.phone_id, o.last_name, o.officer_number, a.raised_at, a.ended_at, a.outcome,
-         case when a.outcome = 'closed_by_administrator' then 'administrator' when a.ended_at is not null then o.last_name end as ended_by,
+         case when a.outcome in ('closed_by_administrator', 'closed_in_platewatch') then 'administrator' when a.ended_at is not null then o.last_name end as ended_by,
          coalesce((select json_agg(json_build_object('id', r.id, 'lastName', r.last_name, 'number', r.officer_number, 'at', k.at) order by k.at)
                      from acknowledgements k join accounts r on r.id = k.account_id where k.alarm_id = a.id), '[]') as responders,
          case when a.ended_at is null then (
@@ -64,7 +64,10 @@ const activeOf = (q: Queryable, accountId: string) => one(q, 'a.account_id = $1 
 /** What one officer's phone is shown. */
 export function viewFor({ accountId: owner, phoneId, otherPhones, responders, ...row }: AlarmRow, accountId: string): AlarmView {
   return {
-    ...row, phoneId: owner === accountId ? phoneId : null, otherPhones: owner === accountId ? otherPhones : null, responding: responders.some((r) => r.id === accountId),
+    ...row,
+    // The word that phones know. Both mean someone at a desk closed it.
+    outcome: row.outcome === 'closed_in_platewatch' ? 'closed_by_administrator' : row.outcome,
+    phoneId: owner === accountId ? phoneId : null, otherPhones: owner === accountId ? otherPhones : null, responding: responders.some((r) => r.id === accountId),
     responders: responders.map(({ id: _private, ...r }) => r),
   };
 }
@@ -149,6 +152,34 @@ export async function closeAlarm(s: AdminSession, alarmId: string, sentNote: str
     return { changed: true };
   });
   await forgetAfterEnd(s.db);
+}
+
+/** A Code 1 raised in PlateWatch: joins that officer's active alarm or raises one. False when no officer here has that number. */
+export async function raisedInPlateWatch(db: ClientDb, alertId: string, number: string): Promise<boolean> {
+  const { known } = await change(db, async (c) => {
+    const { rows: [officer] } = await c.query<{ id: string }>("select id from accounts where role = 'officer' and officer_number = $1", [number]);
+    if (!officer) return { changed: false, known: false };
+    if ((await c.query('select 1 from platewatch_alerts where alert_id = $1', [alertId])).rowCount) return { changed: false, known: true };
+    const active = await activeOf(c, officer.id);
+    const id = active?.id ?? (await c.query<{ id: string }>(
+      "insert into alarms (account_id, phone_id, raised_by) values ($1, gen_random_uuid(), 'platewatch') returning id", [officer.id])).rows[0]!.id;
+    await c.query('insert into platewatch_alarms (alarm_id) values ($1) on conflict do nothing', [id]);
+    await c.query('insert into platewatch_alerts (alert_id, alarm_id) values ($1, $2)', [alertId, id]);
+    return { changed: !active, known: true };
+  });
+  return known;
+}
+
+/** A Code 1 closed in PlateWatch ends its alarm here, unless another of that alarm's is in `open`. */
+export async function closedInPlateWatch(db: ClientDb, alertId: string, open: string[], note: string): Promise<void> {
+  const active = `select a.id from alarms a join platewatch_alerts x on x.alarm_id = a.id where x.alert_id = $1 and a.ended_at is null
+    and not exists (select 1 from platewatch_alerts y where y.alarm_id = a.id and y.alert_id = any($2::text[]))`;
+  if (!(await db.pool.query(active, [alertId, open])).rowCount) return;
+  const { changed } = await change(db, async (c) => {
+    const { rowCount } = await c.query(`update alarms set ended_at = clock_timestamp(), outcome = 'closed_in_platewatch', note = $3 where id in (${active})`, [alertId, open, note]);
+    return { changed: !!rowCount };
+  });
+  if (changed) await forgetAfterEnd(db);
 }
 
 /** Every active alarm and those that ended in the last hour, newest first. */
