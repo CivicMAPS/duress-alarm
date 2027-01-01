@@ -62,9 +62,10 @@ const OLD_MS = 12_000;
 /**
  * Reads `path` now and every 5 seconds while the page is visible. `staleSince` is set while
  * it cannot, or while the server is not answering. With `keep`, the last answer stays while a new
- * path loads, with its own age, and `shown` says which path it was for.
+ * path loads, with its own age, and `shown` says which path it was for. With `hidden`, it also reads
+ * while the page is in the background, where the browser may slow it to once a minute.
  */
-export function useLive<T>(path: string, keep = false) {
+export function useLive<T>(path: string, keep = false, hidden = false) {
   const [state, setState] = useState<{ path: string; data: T; at: number; got: number }>();
   const [failed, setFailed] = useState<{ path: string; code: string }>();
   const [now, setNow] = useState(Date.now);
@@ -87,7 +88,7 @@ export function useLive<T>(path: string, keep = false) {
   useEffect(() => {
     void load(false);
     const refresh = () => {
-      if (document.hidden) return;
+      if (document.hidden && !hidden) return;
       setNow(Date.now());
       // Asking again would throw away the answer still on its way.
       if (!waiting.current) void load(true);
@@ -99,7 +100,7 @@ export function useLive<T>(path: string, keep = false) {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [load]);
+  }, [load, hidden]);
   const current = keep || state?.path === path ? state : undefined;
   const problem = failed?.path === path ? failed.code : undefined;
   return { data: current?.data, shown: current?.path, readAt: current?.at ?? 0, problem, staleSince: current && (problem || now - current.got > OLD_MS) ? current.at : undefined, reload: () => load(false) };

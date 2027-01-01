@@ -280,3 +280,111 @@ test('records use the time zone of the client', async ({ page, world }) => {
   await expect(row(page, 'SMITH')).toContainText('Threat resolved');
   await expect(page.getByText('1 to 1 of 1')).toBeVisible();
 });
+
+/** Counts the tones the page really starts. Playwright's own calls count as clicks, so sound is held off as after a real reload. */
+const listen = (page: Page) => page.addInitScript(() => {
+  window.AudioContext = class extends AudioContext {
+    constructor() { super(); void this.suspend(); }
+  };
+  const w = window as unknown as { tones: number };
+  w.tones = 0;
+  const start = OscillatorNode.prototype.start;
+  OscillatorNode.prototype.start = function (when?: number) { w.tones++; start.call(this, when); };
+});
+const tones = (page: Page) => page.evaluate(() => (window as unknown as { tones: number }).tones);
+const sounding = async (page: Page) => { const before = await tones(page); await expect.poll(() => tones(page), { timeout: 10_000 }).toBeGreaterThan(before); };
+const silent = async (page: Page) => { const before = await tones(page); await page.waitForTimeout(2_500); expect(await tones(page)).toBe(before); };
+const SOUND_OFF = 'Sound is off. A new alarm will be silent here.';
+
+test('a new alarm shows a banner and sounds on every page until it is opened', async ({ page, world }) => {
+  await world.addOfficer('4821', 'SMITH');
+  await world.phone('4821');
+  await listen(page);
+  await world.signIn(page);
+  await expect(page.getByText(SOUND_OFF)).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: 'Turn sound on' }).click();
+  await expect(page.getByText(SOUND_OFF)).toHaveCount(0);
+  await link(page, 'Settings').click();
+  expect(await tones(page)).toBe(0);
+
+  await world.officer('4821', 'alarms', { by: 'button' });
+  const banner = page.getByRole('alert').filter({ hasText: 'CODE 1' });
+  await expect(banner).toContainText('SMITH 4821', { timeout: 10_000 });
+  await sounding(page);
+  await accessible(page);
+  await page.screenshot({ path: 'test-results/banner.png' });
+  await page.setViewportSize({ width: 412, height: 800 });
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect(banner.getByRole('button', { name: 'Open alarm' })).toBeInViewport();
+  await page.screenshot({ path: 'test-results/banner-phone.png' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await link(page, 'Officers').click();
+  await expect(banner).toBeVisible();
+  await sounding(page);
+
+  await banner.getByRole('button', { name: 'Open alarm' }).click();
+  await expect(page.getByRole('heading', { name: 'Active alarms' })).toBeVisible();
+  await expect(banner).toHaveCount(0);
+  await silent(page);
+  await link(page, 'Settings').click();
+  await expect(banner).toBeVisible();
+  await silent(page);
+});
+
+test('the sound stops by itself when the alarm ends, and a second alarm sounds again', async ({ page, world }) => {
+  for (const [number, name] of [['4821', 'SMITH'], ['3307', 'JONES']] as const) { await world.addOfficer(number, name); await world.phone(number); }
+  await listen(page);
+  await world.signIn(page);
+  await page.getByRole('button', { name: 'Turn sound on' }).click();
+  await world.officer('4821', 'alarms', { by: 'button' });
+  await sounding(page);
+  await world.officer('4821', 'alarms/cancel', { outcome: 'false_alarm' });
+  await expect(page.getByRole('button', { name: 'Open alarm' })).toHaveCount(0, { timeout: 10_000 });
+  await silent(page);
+
+  // Already on the Alarms page, nobody has opened this one: it sounds until someone stops it.
+  await link(page, 'Alarms').click();
+  await world.officer('3307', 'alarms', { by: 'volume' });
+  await sounding(page);
+  await page.getByRole('button', { name: 'Stop sound' }).click();
+  await expect(page.getByRole('button', { name: 'Stop sound' })).toHaveCount(0);
+  await silent(page);
+});
+
+test('an alarm already active when the page opens sounds at the first click', async ({ page, world }) => {
+  await world.addOfficer('4821', 'SMITH');
+  await world.phone('4821');
+  await world.officer('4821', 'alarms', { by: 'button' });
+  await listen(page);
+  await world.signIn(page);
+  await expect(page.getByRole('button', { name: 'Open alarm' })).toBeVisible();
+  await expect(page.getByText(SOUND_OFF)).toBeVisible();
+  await page.screenshot({ path: 'test-results/sound-off.png' });
+  await silent(page);
+  await page.getByRole('heading', { name: 'Officers' }).click();
+  await expect(page.getByText(SOUND_OFF)).toHaveCount(0);
+  await sounding(page);
+});
+
+test('an alarm sounds while the page is in the background', async ({ page, world }) => {
+  await world.addOfficer('4821', 'SMITH');
+  await world.phone('4821');
+  await listen(page);
+  await world.signIn(page);
+  await page.getByRole('button', { name: 'Turn sound on' }).click();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await world.officer('4821', 'alarms', { by: 'button' });
+  await sounding(page);
+});
+
+test('every page says when new alarms would not show or sound', async ({ page, world }) => {
+  await world.signIn(page);
+  await link(page, 'Settings').click();
+  await page.route('**/api/admin/alarms', (r) => r.abort());
+  await expect(page.getByText('A new alarm may not show or sound here.')).toBeVisible({ timeout: 20_000 });
+  await accessible(page);
+});

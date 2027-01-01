@@ -84,6 +84,12 @@ th { background: var(--civic-surface-sunken); font-size: 14px; height: 44px; }
 .alarm { display: grid; gap: 18px; }
 .code1 { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 12px 24px; background: var(--status-emergency); color: var(--civic-surface); border-radius: var(--radius-md); font-size: 20px; font-weight: 700; animation: code1 .9s steps(1) infinite; }
 .code1 b { background: var(--civic-primary-dark); border-radius: var(--radius-sm); padding: 4px 10px; font-size: 16px; }
+.code1 .btn { flex: none; }
+.alerts { position: sticky; top: 0; z-index: 1; }
+.alerts .code1, .alerts .note { border-radius: 0; border-width: 0 0 1px; }
+.alerts .note { align-items: center; padding: 12px 24px; }
+.alerts .note > div, .alerts .stop { flex: 1; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.alerts .stop { padding: 12px 24px; background: var(--status-emergency-bg); }
 @keyframes code1 { 50% { background: var(--status-emergency-deep); } }
 @media (prefers-reduced-motion: reduce) { .code1 { animation: none; } }
 
@@ -96,4 +102,7 @@ dialog::backdrop { background: var(--civic-surface-overlay); }
   .side { position: static; width: 100%; height: auto; }
   .side .who { margin-top: 12px; }
   .main { padding: 20px 16px; overflow-x: auto; }
+  .alerts .code1 { flex-wrap: wrap; gap: 8px 14px; padding: 12px 16px; font-size: 18px; }
+  .alerts .code1 .g { order: 1; flex-basis: 100%; }
+  .alerts .code1 .btn { margin-left: auto; }
 }
