@@ -15,7 +15,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 | Task | State |
 |---|---|
 | 1 to 7 Server, accounts, live readiness, CivicMAPS commands and administrator page | Done: 100 server tests, 14 browser tests |
-| 8 AWS stack | Done, 15 tests. **Not deployed**. GitHub deploys it when a person starts it (`.github/workflows/deploy.yml`), after the owner's one-time setup (`deploy/aws/README.md`). A month: test about US$75, live about US$117 |
+| 8 AWS stack | Done, 17 tests. **Not deployed**. GitHub deploys it when a person starts it (`.github/workflows/deploy.yml`), after the owner's one-time setup (`deploy/aws/README.md`). A month: test about US$75, live about US$117 |
 | 9 Android app and design system | Done, 7 tests |
 | 10 Sign on and guided setup | Done, 45 tests in all |
 | 11 Stay connected, home and settings | Done, 112 app tests in all |
@@ -50,7 +50,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Waiting on the owner
 
-- The GitHub half of the one-time setup (`deploy/aws/README.md`, step 2; the AWS half was done on 31/12/2026), then the owner's word to deploy the test server.
+- The owner's word to deploy the test server. The one-time setup is finished, and **Show what would change** passed on 1/1/2027. Don't deploy before the pull request "Keep the warning address out of resource names" is merged. The test address is `duress.dev.civicmaps.com.au`.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.
 - One S26 Ultra for the trial, and later a second.

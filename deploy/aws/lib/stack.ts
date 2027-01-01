@@ -18,8 +18,7 @@ import { RetentionDays } from 'aws-cdk-lib/aws-logs';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import { HostedZone } from 'aws-cdk-lib/aws-route53';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
-import { Topic } from 'aws-cdk-lib/aws-sns';
-import { EmailSubscription } from 'aws-cdk-lib/aws-sns-subscriptions';
+import { Subscription, SubscriptionProtocol, Topic } from 'aws-cdk-lib/aws-sns';
 import type { Construct } from 'constructs';
 
 export interface DuressStackProps extends cdk.StackProps {
@@ -140,7 +139,8 @@ export class DuressStack extends cdk.Stack {
 
   #alarms(props: DuressStackProps, server: ApplicationLoadBalancedFargateService, db: rds.DatabaseInstance): void {
     const topic = new Topic(this, 'Alarms', { displayName: `Duress Alarm ${props.environment}` });
-    topic.addSubscription(new EmailSubscription(props.alarmEmail));
+    // Not EmailSubscription: it puts the address in the resource's name, which GitHub's public logs show.
+    new Subscription(this, 'AlarmEmail', { topic, protocol: SubscriptionProtocol.EMAIL, endpoint: props.alarmEmail });
     const { BREACHING, NOT_BREACHING } = cloudwatch.TreatMissingData;
     const { LESS_THAN_THRESHOLD, GREATER_THAN_THRESHOLD, GREATER_THAN_OR_EQUAL_TO_THRESHOLD } = cloudwatch.ComparisonOperator;
     const add = (id: string, text: string, alarm: Omit<cloudwatch.AlarmProps, 'alarmDescription'>) => {
