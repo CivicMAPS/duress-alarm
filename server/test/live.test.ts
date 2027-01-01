@@ -38,7 +38,7 @@ async function connect(token: string, app = one): Promise<Phone> {
   const closed = new Promise<number>((r) => { close = r; });
   const ws = await app.injectWS('/api/officer/live', { headers: { authorization: `Bearer ${token}` } } as never, {
     // Real phones answer pings; injectWS leaves that off.
-    onInit: (s) => { (s as any)._autoPong = true; s.on('message', (d) => { const m = JSON.parse(String(d)); if (m.type !== 'alarms') got.push(m); }); s.on('close', close); },
+    onInit: (s) => { (s as any)._autoPong = true; s.on('message', (d) => { const m = JSON.parse(String(d)); if (!['alarms', 'positions'].includes(m.type)) got.push(m); }); s.on('close', close); },
   });
   return { ws, got, closed, send: (m) => ws.send(typeof m === 'string' ? m : JSON.stringify(m)) };
 }
