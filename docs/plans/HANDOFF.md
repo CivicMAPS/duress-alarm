@@ -50,7 +50,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Waiting on the owner
 
-- The one-time AWS and GitHub setup (`deploy/aws/README.md`), then the owner's word to deploy the test server.
+- The GitHub half of the one-time setup (`deploy/aws/README.md`, step 2; the AWS half was done on 31/12/2026), then the owner's word to deploy the test server.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
 - Later: a verified Android developer account, which PlateWatch will need too.
 - One S26 Ultra for the trial, and later a second.

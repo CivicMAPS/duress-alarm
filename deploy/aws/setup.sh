@@ -26,4 +26,4 @@ echo
 echo "Done. Copy these into GitHub (README.md, step 2):"
 echo "AWS_DEPLOY_ROLE = $(aws cloudformation describe-stacks --region $region --stack-name DuressSetup --query 'Stacks[0].Outputs[0].OutputValue' --output text)"
 echo "HOSTED_ZONE_ID = the code beside your domain:"
-aws route53 list-hosted-zones --query 'HostedZones[?!Config.PrivateZone].[Name,Id]' --output text | sed 's#/hostedzone/##'
+aws route53 list-hosted-zones --query 'HostedZones[?Config.PrivateZone==`false`].[Name,Id]' --output text | sed 's#/hostedzone/##'
