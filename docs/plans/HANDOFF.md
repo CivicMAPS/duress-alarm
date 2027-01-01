@@ -6,8 +6,8 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 - Design approved by the owner on 31/12/2026: `docs/superpowers/specs/2026-12-31-duress-alarm-design.md`.
 - Screens: all 36 are drawn in `docs/design/index.html`, approved by the owner on 31/12/2026.
-- **Alarms: `docs/superpowers/plans/2027-01-01-alarms.md`, approved by the owner on 1/1/2027. Built and merged (PR #9) on 1/1/2027.** The owner merged it without Codex this once, because Codex had reached its usage limit. The owner started Deploy the same day. Next for the owner: install 0.2.0, then `docs/testing/alarms.md`.
-- **Location and maps: `docs/superpowers/plans/2027-01-01-location-and-maps.md`, being built since 1/1/2027, on PR #10.** Part A (positions and distance) first, then Part B (map and arrival times).
+- **Alarms: `docs/superpowers/plans/2027-01-01-alarms.md`, approved by the owner on 1/1/2027. Built and merged (PR #9) on 1/1/2027.** The owner merged it without Codex this once, because Codex had reached its usage limit. Deployed the same day, and the owner has 0.2.0 installed and signed on. Next for the owner: `docs/testing/alarms.md`.
+- **Location and maps: `docs/superpowers/plans/2027-01-01-location-and-maps.md`, being built since 1/1/2027, on PR #10.** Part A (positions and distance) first, then Part B (map and arrival times). Tasks 1 to 3 are done: the server keeps and shares positions, and the phone sends its own during an alarm. Task 4, showing them, is next. The server must be deployed before a phone with this version is used.
 - Accounts and readiness (`docs/superpowers/plans/2026-12-31-accounts-and-readiness.md`) is built, merged and running on the test server. See the table below.
 - Phone trial: `docs/superpowers/plans/2026-12-31-phone-trial.md`. One short round is left.
 - PR #1 (trial, design, screens, plan) merged on 31/12/2026. PR #2 (accounts, administrator page, phone readiness) merged the same day. Work continues on the same branch name, `claude/fervent-faraday-xv0iqv`, in a new PR each time.
@@ -71,7 +71,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - The rest of the phone test (`docs/testing/accounts-and-readiness.md`). Setup and sign-on passed on the owner's S26 Ultra on 1/1/2027, and the administrator page showed the phone as READY. Nothing reported yet on overnight, restart, lost signal or a second phone.
 - For the map: two Google keys and a test signing key. Steps come with Task 5 of the location plan. For push alerts: a free Firebase project.
 - Round 7 results: location outdoors, phone restart, Do Not Disturb. None of these holds up planning.
-- Later: a verified Android developer account, which PlateWatch will need too.
+- The test key and registering the test copy with Google: `android/README.md`. The owner has a verified developer account (1/1/2027).
 - One S26 Ultra for the trial, and later a second.
 
 ## Traps
@@ -86,6 +86,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 - `injectWS` test phones do not answer pings unless `_autoPong` is set.
 - The test copy uses the test server (`drillServer` in `android/gradle.properties`). The live copy has no server address until one exists: `-PliveServer=https://…`.
 - Maven Central rate-limits the build containers (HTTP 429). Gradle uses Google's mirror first.
+- Test builds are release builds, not debug ones, since 1/1/2027. They are signed with the secret `TEST_SIGNING_KEY` once the owner has set it.
 - Builds signed with different keys cannot update each other. Until there is a release key, uninstall the old trial before installing a new build.
 - A self-update can force-stop the app (4 of 5 self-updates in the personal profile ended with no update message), so neither the sticky service restart nor `MY_PACKAGE_REPLACED` can be relied on. Exact alarms survive it. Opening the app and the alarm-based check both restore the service (each proven on its own).
 - Android allows one silent self-update every 30 seconds. A second request asks for a tap.
@@ -98,7 +99,7 @@ Read this first. Where it differs from `git log` or GitHub, trust those.
 
 ## Check the app
 
-In `android/`, with `ANDROID_HOME` set: `./gradlew testDrillDebugUnitTest lintDrillDebug assembleDrillDebug`, `./check-apk.sh <apk> <id>` and `./end-to-end.sh` (needs PostgreSQL and `npm ci` in `server/`). Pictures of every screen are written to `android/app/build/screens`.
+In `android/`, with `ANDROID_HOME` set: `./gradlew testDrillDebugUnitTest lintDrillDebug assembleDrillRelease`, `./check-apk.sh <apk> <id>` and `./end-to-end.sh` (needs PostgreSQL and `npm ci` in `server/`). Pictures of every screen are written to `android/app/build/screens`.
 
 To put the test copy on a phone: GitHub, Actions, Android, the latest run, `duress-test.apk` at the bottom. It needs a GitHub sign-in. Each build is signed with a new key, so uninstall the old copy first.
 

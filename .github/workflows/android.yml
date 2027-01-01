@@ -45,17 +45,37 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-37.2 build-tools;36.0.0 build-tools;37.0.0'
       - name: Unit tests, lint and build
-        run: ./gradlew testDrillDebugUnitTest lintDrillDebug assembleDrillDebug assembleLiveDebug
+        env:
+          # Repository secrets, which a pull request from a fork does not get. See android/README.md.
+          TEST_SIGNING_KEY: ${{ secrets.TEST_SIGNING_KEY }}
+          GOOGLE_REGISTRATION: ${{ secrets.GOOGLE_REGISTRATION }}
+        run: |
+          if [ -n "$TEST_SIGNING_KEY" ]; then
+            export TEST_KEY_FILE="$RUNNER_TEMP/test.p12"
+            base64 -d <<< "$TEST_SIGNING_KEY" > "$TEST_KEY_FILE"
+          fi
+          if [ -n "$GOOGLE_REGISTRATION" ]; then
+            mkdir -p app/src/drill/assets
+            printf '%s' "$GOOGLE_REGISTRATION" > app/src/drill/assets/adi-registration.properties
+          fi
+          unset TEST_SIGNING_KEY GOOGLE_REGISTRATION
+          ./gradlew testDrillDebugUnitTest lintDrillDebug assembleDrillRelease assembleLiveRelease
       - name: Check the built apps
         run: |
-          ./check-apk.sh app/build/outputs/apk/drill/debug/app-drill-debug.apk com.civicmaps.duress.test
-          ./check-apk.sh app/build/outputs/apk/live/debug/app-live-debug.apk com.civicmaps.duress
+          ./check-apk.sh app/build/outputs/apk/drill/release/app-drill-release.apk com.civicmaps.duress.test
+          ./check-apk.sh app/build/outputs/apk/live/release/app-live-release-unsigned.apk com.civicmaps.duress
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs app/build/outputs/apk/drill/release/app-drill-release.apk
       # The test copy, to download and install from a phone. As it is, not in a zip file.
-      - run: cp app/build/outputs/apk/drill/debug/app-drill-debug.apk duress-test.apk
+      - run: cp app/build/outputs/apk/drill/release/app-drill-release.apk duress-test.apk
       - uses: actions/upload-artifact@v7
         with:
           path: android/duress-test.apk
           archive: false
+      # The same copy inside a zip file, for phones that refuse the plain download.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: duress-test
+          path: android/duress-test.apk
       - run: npm ci
         working-directory: server
       - name: The app's own code against a real server
