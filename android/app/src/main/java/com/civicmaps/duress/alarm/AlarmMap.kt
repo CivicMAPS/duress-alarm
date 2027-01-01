@@ -61,6 +61,7 @@ import com.google.maps.android.compose.rememberUpdatedMarkerState
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 // The only file that knows who supplies the map.
 
@@ -124,15 +125,26 @@ private fun Name(pin: Pin, modifier: Modifier = Modifier) = Column(
     if (pin.old != null) Text("${pin.old} old", style = style, color = Tokens.StatusAlertText, maxLines = 1)
 }
 
-/** Google's map. */
+/** Counts as up when it says so, when its page closes, or after 20 seconds: without signal no street may ever arrive. */
 @Composable
-fun AlarmMap(pins: List<Pin>, line: String?, modifier: Modifier = Modifier) {
-    val route = remember(line) { points(line) }
-    val trial = MapTrial(LocalContext.current)
+fun Trying(trial: MapTrial) {
     DisposableEffect(Unit) {
         trial.start()
         onDispose(trial::end)
     }
+    LaunchedEffect(Unit) {
+        delay(20_000)
+        trial.end()
+    }
+}
+
+/** Google's map. */
+@Composable
+fun AlarmMap(pins: List<Pin>, line: String?, modifier: Modifier = Modifier) {
+    val route = remember(line) { points(line) }
+    val context = LocalContext.current
+    val trial = remember { MapTrial(context) }
+    Trying(trial)
     val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(pins.first().at.point, 15f) }
     val fit = remember { Fit() }
     var size by remember { mutableStateOf(IntSize.Zero) }

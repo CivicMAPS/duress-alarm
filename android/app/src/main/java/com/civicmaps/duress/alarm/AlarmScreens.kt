@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,7 +70,8 @@ class AlarmActions(
  */
 data class Where(val now: Long, val places: Map<String, Places> = emptyMap(), val mine: Fix? = null, val allowed: Boolean = true, val directions: Boolean = true) {
     fun old(at: Long) = now - at > OLD_MS
-    fun route(alarm: String) = places[alarm]?.route?.takeIf { now - it.at <= ROUTE_OLD_MS }
+    /** Never the way from where this phone used to be. */
+    fun route(alarm: String) = places[alarm]?.route?.takeIf { now - it.at <= ROUTE_OLD_MS && mine?.let { m -> !old(m.at) } == true }
     fun ago(at: Long) = "${age(now - at)} ago"
 }
 
@@ -136,7 +138,7 @@ private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions, where:
     }
     if (map == null || active == null || you == null) return@Screen Body(end, content)
     val coming = active.alarm.responders.mapNotNull { r -> seen.coming[r.number]?.let { pin(r.who, Tokens.StatusActive, it.fix, where) } }
-    MapBody({ map(listOf(you) + coming, null, Modifier.fillMaxSize()) }, over = {}, end, content)
+    MapBody({ key(own.alarm.id) { map(listOf(you) + coming, null, Modifier.fillMaxSize()) } }, over = {}, end, content)
 }
 
 private fun pin(name: String, colour: Color, at: Fix, where: Where) = Pin(name, colour, at, if (where.old(at.at)) age(where.now - at.at) else null)
@@ -235,7 +237,7 @@ private fun OneAlarm(alarm: Alarm, telling: Boolean, me: String, actions: AlarmA
     if (map != null && at != null) {
         val you = where.mine?.takeIf { answered && !where.old(it.at) }?.let { pin("You", Tokens.StatusActive, it, where) }
         val pins = listOfNotNull(pin(alarm.who, Tokens.StatusEmergency, at, where), you)
-        return@Screen MapBody({ map(pins, where.route(alarm.id)?.line, Modifier.fillMaxSize()) }, over = { if (alarm.responding) AlsoResponding(alarm, me) }, end) {
+        return@Screen MapBody({ key(alarm.id) { map(pins, where.route(alarm.id)?.line, Modifier.fillMaxSize()) } }, over = { if (alarm.responding) AlsoResponding(alarm, me) }, end) {
             if (telling) NotToldYet(alarm)
             if (!answered) Text("Raised ${clock(alarm.raisedAt, seconds = true)}", style = Civic.body, color = Tokens.Neutral900)
             if (where.old(at.at)) OldPosition(alarm, at, where)

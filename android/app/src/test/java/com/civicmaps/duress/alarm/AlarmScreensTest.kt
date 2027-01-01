@@ -1,6 +1,7 @@
 package com.civicmaps.duress.alarm
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -380,6 +381,30 @@ class AlarmScreensTest {
         shown("1.9 km to last position")
         shown("In a straight line")
         absent("Powered by")
+    }
+
+    @Test
+    fun `no route from where this phone used to be`() {
+        where = where.copy(places = officer(3), mine = null, allowed = false)
+        withRoute(Way(360, 2_340, walk = false))
+        withMap("D4-route-lost") { answered }
+        absent("6 min")
+        absent("fastest route")
+        assertEquals(null, line)
+        where = where.copy(mine = here.copy(at = where.now - 31_000))
+        compose.waitForIdle()
+        absent("6 min")
+    }
+
+    @Test
+    fun `another alarm gets a map of its own, so that it opens where that officer is`() {
+        where = where.copy(places = mapOf("b" to officer(3)["b"]!!, "c" to officer(3)["b"]!!), mine = here)
+        var page by mutableStateOf<AlarmPage>(answered)
+        var maps = 0
+        compose.show("map-again") { AlarmScreen(page, "4821", true, actions, where) { _, _, _ -> DisposableEffect(Unit) { maps++; onDispose {} } } }
+        compose.runOnIdle { page = AlarmPage.One(alarm("c", "TAYLOR", "q", responding = true), telling = false) }
+        compose.waitForIdle()
+        assertEquals(2, maps)
     }
 
     @Test

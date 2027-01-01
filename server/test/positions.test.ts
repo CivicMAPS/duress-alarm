@@ -155,6 +155,15 @@ test('a route is due once both positions are known, and then every 30 seconds, f
   expect(await claimRoutes(alpha)).toHaveLength(1);
 });
 
+test('no route is asked for from where the responder used to be', async () => {
+  await onTheWay();
+  await alpha.pool.query("update positions set taken_at = now() - interval '31 seconds' where account_id = $1", [jones.officer.id]);
+  expect(await claimRoutes(alpha)).toEqual([]);
+  await savePosition(jones, at(0.02));
+  await alpha.pool.query("update positions set taken_at = now() - interval '5 minutes' where account_id = $1", [smith.officer.id]);
+  expect(await claimRoutes(alpha), 'the way to the last position is still wanted').toHaveLength(1);
+});
+
 test('the responder gets their own route, the officer its time and length, and nobody else anything', async () => {
   const id = await onTheWay();
   const [due] = await claimRoutes(alpha);
@@ -182,6 +191,33 @@ test('ending the alarm deletes its routes, asks for no more, and drops an answer
   expect(await claimRoutes(alpha)).toEqual([]);
   expect(await saveRoute(alpha, due!, WAY)).toBe(false);
   expect(await left()).toEqual([]);
+});
+
+test('a route is refused after the end, even when its row was claimed a moment too late', async () => {
+  const id = await onTheWay();
+  const [due] = await claimRoutes(alpha);
+  await cancelAlarm(smith, null, 'threat_resolved');
+  await alpha.pool.query('insert into routes (alarm_id, account_id, asked_at) values ($1, $2, now())', [id, jones.officer.id]);
+  expect(await saveRoute(alpha, due!, WAY)).toBe(false);
+  expect((await alpha.pool.query('select line from routes')).rows).toEqual([{ line: null }]);
+});
+
+test('trouble with routes does not keep positions after the end', async () => {
+  for (const trouble of ['lock table routes in access exclusive mode', 'alter table routes rename to hidden']) {
+    await onTheWay();
+    const c = await alpha.pool.connect();
+    const missing = trouble.startsWith('alter');
+    try {
+      await c.query('begin');
+      await c.query(trouble);
+      if (missing) await c.query('commit');
+      await cancelAlarm(smith, null, 'threat_resolved');
+      expect((await alpha.pool.query('select * from positions')).rows).toEqual([]);
+    } finally {
+      await c.query(missing ? 'alter table hidden rename to routes' : 'rollback');
+      c.release();
+    }
+  }
 });
 
 test('an answer on its way when the alarm ends is never left behind', async () => {

@@ -43,6 +43,13 @@ test('a refusal, a timeout, an empty or a strange answer is no route, and no coo
   expect(logged).toEqual(['error routes 403']);
 });
 
+test('places that no road joins are an answer, not a failure', async () => {
+  const { route, asked, logged } = setup(() => new Response('{}'));
+  for (let i = 0; i < 11; i++) expect(await route(from, to, false)).toBeNull();
+  expect(asked).toHaveLength(11);
+  expect(logged).toEqual([]);
+});
+
 test('ten failures in a row pause requests for a minute', async () => {
   let fine = false;
   const { route, asked, logged, clock } = setup(() => fine ? good() : answer([], 500));

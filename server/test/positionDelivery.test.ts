@@ -276,3 +276,31 @@ test('without a route, or while one is still awaited, positions and distances go
   expect((await alpha.pool.query('select * from routes')).rows).toEqual([]);
   expect(logged.join()).not.toMatch(/0\.0[23]/);
 });
+
+test('many routes waiting for the database leave room for alarms', async () => {
+  let answer: () => void = () => {};
+  const all = new Promise<void>((r) => { answer = r; });
+  answers = async () => { await all; return way(360); };
+  const smith = await phone(one), jones = await phone(one);
+  const crowd = await Promise.all(Array.from({ length: 20 }, () => phone(one)));
+  const id = await raise(smith);
+  for (const p of crowd) await p.call(`alarms/${id}/acknowledge`);
+  // Saved directly, so that one round asks for all of them.
+  await alpha.pool.query('insert into positions select account_id, 0.02, 0.0717, 8, now() from acknowledgements');
+  asked.length = 0;
+  smith.at(0);
+  await vi.waitFor(() => expect(asked).toHaveLength(20), { timeout: 3_000 });
+  const c = await alpha.pool.connect();
+  try {
+    await c.query('begin');
+    await c.query('lock table routes in access exclusive mode');
+    answer();
+    await pause(100);
+    const t = Date.now();
+    await raise(jones);
+    expect(Date.now() - t).toBeLessThan(500);
+  } finally {
+    await c.query('rollback');
+    c.release();
+  }
+});

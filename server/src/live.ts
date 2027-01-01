@@ -52,10 +52,13 @@ export class Live {
   #unsaved = new Map<string, Unsaved>();
   /** Clients whose routes are being looked at. */
   #routing = new Set<string>();
+  /** The last route still to be saved, by client. One at a time, so they never use up the connections that alarms need. */
+  #routeSaves = new Map<string, Promise<unknown>>();
   #listener: pg.Client | undefined;
   #timer: NodeJS.Timeout | undefined;
   #sweeper: NodeJS.Timeout | undefined;
   #stopped = false;
+  #sweeping = false;
   #relistening = false;
 
   constructor(db: Database, config: Config) {
@@ -179,11 +182,29 @@ export class Live {
     await Promise.all(due.map(async (d) => {
       const ways = await Promise.all([router(d.from, d.to, false), d.metres < WALK_WITHIN_M ? router(d.from, d.to, true) : null]);
       const best = ways.filter((w) => w !== null).sort((a, b) => a.seconds - b.seconds)[0];
-      if (best && await saveRoute(db, d, best)) await notify(db.pool, { kind: 'positions', clientId: id });
+      if (!best) return;
+      const before = this.#routeSaves.get(id);
+      const saved = (async () => {
+        await before?.catch(() => undefined);
+        if (await saveRoute(db, d, best)) await notify(db.pool, { kind: 'positions', clientId: id });
+      })();
+      this.#routeSaves.set(id, saved);
+      await saved.finally(() => { if (this.#routeSaves.get(id) === saved) this.#routeSaves.delete(id); });
     }));
   }
 
   async #sweep(): Promise<void> {
+    // Slow sweeps must not pile up and use the connections that alarms need.
+    if (this.#sweeping) return;
+    this.#sweeping = true;
+    try {
+      await this.#sweepAll();
+    } finally {
+      this.#sweeping = false;
+    }
+  }
+
+  async #sweepAll(): Promise<void> {
     const { rows } = await this.#db.control.query<{ id: string }>('select id from clients');
     for (const { id } of rows) {
       if (this.#stopped) return;

@@ -64,7 +64,11 @@ Optional. Without it phones show the distance in a straight line, and no arrival
 3. In the AWS console, region Sydney: Secrets Manager, the secret described as "the Google key for routes", Retrieve secret value, Edit, Plaintext. Replace `not-set` with the key. Nothing else, no quotes.
 4. The server reads it when it starts: ECS, the cluster, the service, Update, tick **Force new deployment**, Update.
 
-If the server log says `error routes 403`, the key or its limits are wrong. `routes paused for a minute` follows ten failures in a row.
+If the server log says `error routes 400` or `error routes 403`, the key or its limits are wrong. `routes paused for a minute` follows ten failures in a row.
+
+To switch routes off, put `not-set` back and repeat step 4. **Never delete the secret:** the server cannot start without it, and alarms need the server.
+
+Going back to a server older than 0.4.0 leaves the table `routes` unattended. Run `truncate routes` in each client's schema.
 
 ## Monthly cost
 

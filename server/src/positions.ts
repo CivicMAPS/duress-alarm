@@ -19,6 +19,8 @@ export interface PositionsView {
 
 const MAX_AGE_MS = 10 * 60_000;
 const ASK_EVERY_S = 30;
+/** As on the phone. */
+const OLD_S = 30;
 /** A route outlives two failures to find a newer one, and no more. */
 const ROUTE_LASTS_S = 90;
 
@@ -75,23 +77,29 @@ async function forgetPositions(q: Queryable, only?: string): Promise<number> {
  * waiting. The sweep removes what this could not.
  */
 export async function forgetAfterEnd(c: ClientDb): Promise<void> {
-  await sweepPositions(c).catch(() => undefined);
+  // Apart and at the same time: trouble with one neither keeps the other nor adds to the wait.
+  await Promise.allSettled([briefly(c, (q) => forgetPositions(q)), forgetRoutes(c)]);
 }
 
 /** A safety net, run every minute or so. */
-export const sweepPositions = (c: ClientDb): Promise<number> => briefly(c, async (q) => {
-  const gone = await forgetPositions(q);
-  await q.query(
-    `delete from routes r
-      where not exists (select 1 from alarms a where a.id = r.alarm_id and a.ended_at is null)
-         or not exists (select 1 from positions p where p.account_id = r.account_id)`);
-  return gone;
-});
+export async function sweepPositions(c: ClientDb): Promise<number> {
+  try {
+    return await briefly(c, (q) => forgetPositions(q));
+  } finally {
+    await forgetRoutes(c);
+  }
+}
+
+/** Those of ended alarms, and of responders whose position is gone. */
+const forgetRoutes = (c: ClientDb) => briefly(c, (q) => q.query(
+  `delete from routes r
+    where not exists (select 1 from alarms a where a.id = r.alarm_id and a.ended_at is null)
+       or not exists (select 1 from positions p where p.account_id = r.account_id)`));
 
 /** A route to ask for now. `metres` is in a straight line. */
 export interface DueRoute { alarmId: string; accountId: string; from: Point; to: Point; metres: number }
 
-/** The routes that are due. Each is given to one caller only, whichever server copy asks. */
+/** The routes that are due, and never one from where a responder used to be. Each is given to one caller only, whichever server copy asks. */
 export async function claimRoutes(c: ClientDb): Promise<DueRoute[]> {
   const { rows } = await briefly(c, (q) => q.query(
     `with due as (
@@ -99,14 +107,14 @@ export async function claimRoutes(c: ClientDb): Promise<DueRoute[]> {
        select a.id, k.account_id, clock_timestamp()
          from alarms a join acknowledgements k on k.alarm_id = a.id
          join positions o on o.account_id = a.account_id join positions r on r.account_id = k.account_id
-        where a.ended_at is null
+        where a.ended_at is null and r.taken_at > clock_timestamp() - $2 * interval '1 second'
         order by 1, 2 -- Two servers asking at once must not wait for each other.
        on conflict (alarm_id, account_id) do update set asked_at = excluded.asked_at
         where routes.asked_at <= excluded.asked_at - $1 * interval '1 second'
        returning alarm_id, account_id)
      select due.alarm_id, due.account_id, r.lat, r.lon, o.lat as to_lat, o.lon as to_lon
        from due join alarms a on a.id = due.alarm_id
-       join positions o on o.account_id = a.account_id join positions r on r.account_id = due.account_id`, [ASK_EVERY_S]));
+       join positions o on o.account_id = a.account_id join positions r on r.account_id = due.account_id`, [ASK_EVERY_S, OLD_S]));
   return rows.map((r) => {
     const from = { lat: r.lat, lon: r.lon }, to = { lat: r.to_lat, lon: r.to_lon };
     return { alarmId: r.alarm_id, accountId: r.account_id, from, to, metres: metres(from, to) };

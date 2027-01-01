@@ -35,12 +35,14 @@ export function googleRouter(key: string, log: (line: string) => void, { fetch =
         body: JSON.stringify({ origin: end(from), destination: end(to), travelMode: walk ? 'WALK' : 'DRIVE', ...(walk ? {} : { routingPreference: 'TRAFFIC_AWARE' }) }),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      const route = r.ok ? routeFrom(await r.json(), walk) : null;
-      if (route) {
+      const body: any = r.ok ? await r.json() : null;
+      const route = routeFrom(body, walk);
+      // No road or path between the two is an answer as well.
+      if (route || body && !body.routes?.length) {
         failures = 0;
         return route;
       }
-      why = r.ok ? 'no route' : String(r.status);
+      why = r.ok ? 'not understood' : String(r.status);
     } catch { /* No answer in time, or not one that can be read. */ }
     log(`error routes ${why}`);
     if (++failures >= PAUSE_AFTER) {

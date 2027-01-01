@@ -132,4 +132,15 @@ class AlarmMapTest {
         assertTrue("a map that came up, or was closed, is fine", works())
         assertTrue("trying Google's services counts as over once they answer", works())
     }
+
+    @Test
+    fun `a map that is still up after 20 seconds did not fail, even if no street has arrived`() {
+        val trial = MapTrial(RuntimeEnvironment.getApplication())
+        compose.mainClock.autoAdvance = false
+        compose.setContent { Trying(trial) }
+        compose.mainClock.advanceTimeBy(19_000)
+        assertTrue(trial.failed)
+        compose.mainClock.advanceTimeBy(2_000)
+        assertFalse(trial.failed)
+    }
 }
