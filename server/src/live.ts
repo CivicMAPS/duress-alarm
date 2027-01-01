@@ -165,7 +165,11 @@ export class Live {
 
   async #sweep(): Promise<void> {
     const { rows } = await this.#db.control.query<{ id: string }>('select id from clients');
-    for (const { id } of rows) if (!this.#stopped) await sweepPositions(await this.#db.forClient(id));
+    for (const { id } of rows) {
+      if (this.#stopped) return;
+      // Trouble at one client must not keep positions at the next.
+      await this.#db.forClient(id).then(sweepPositions).catch((e: Error) => this.#config.log(`error live ${e.name}`));
+    }
   }
 
   /** Everything about alarms, to one phone or to all of a client's phones. */

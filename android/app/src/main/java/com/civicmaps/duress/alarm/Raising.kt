@@ -3,9 +3,11 @@ package com.civicmaps.duress.alarm
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import com.civicmaps.duress.R
 import com.civicmaps.duress.location.Coming
+import com.civicmaps.duress.location.OLD_MS
 import com.civicmaps.duress.location.distance
 
 /**
@@ -110,8 +112,9 @@ class Raising(private val context: Context, private val desk: AlarmDesk, private
 
     /** How far away each responder is, by number. It comes a little after the news that they are responding. */
     fun distances(coming: Map<String, Coming>) {
-        val metres = coming[placing ?: return]?.metres ?: return
-        if (placing in announced) popup.say("${distance(metres)} away. $TAP")
+        val at = coming[placing ?: return] ?: return
+        if (SystemClock.elapsedRealtime() - at.at > OLD_MS) return
+        if (placing in announced) popup.say("${distance(at.metres)} away. $TAP")
         placing = null
     }
 

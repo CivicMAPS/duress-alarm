@@ -77,9 +77,11 @@ class LocationSharing(
     }
 
     private fun found(it: Location) {
-        if (job == null) return
+        // The server drops a connection that sends it something other than numbers.
+        if (job == null || !it.latitude.isFinite() || !it.longitude.isFinite()) return
+        val accuracy = if (it.hasAccuracy() && it.accuracy.isFinite()) it.accuracy else UNKNOWN_M
         val first = mine.value == null
-        mine.value = better(mine.value, Fix(it.latitude, it.longitude, if (it.hasAccuracy()) it.accuracy else UNKNOWN_M, it.elapsedRealtimeMillis))
+        mine.value = better(mine.value, Fix(it.latitude, it.longitude, accuracy, it.elapsedRealtimeMillis))
         if (first) sendNow()
     }
 

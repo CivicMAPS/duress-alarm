@@ -20,7 +20,7 @@ Cancel the alarm after each test.
 | 4 | The same indoors, away from windows | The same, or a larger distance in metres. After 30 seconds without a position: "Colleagues cannot see where you are yet" |
 | 5 | Lock the phone, raise with volume down 3 times, put it in your pocket and walk for 2 minutes. Then open the app | "Colleagues can see where you are", a few seconds old |
 | 6 | During an alarm, aeroplane mode on for 1 minute, then off | After 30 seconds: "Your position is … old", and the age keeps counting. Current again within about 10 seconds of turning it off |
-| 7 | During an alarm, turn Location off in the quick settings | "Location is off. Colleagues cannot see where you are." The alarm stays active |
+| 7 | During an alarm, turn Location off in the quick settings | "Location is off or limited. Your position may stop updating." After 30 seconds: "Your position is … old". The alarm stays active |
 | 8 | Press "Fix now" there and turn Location on | The warning goes, and your position comes back |
 | 9 | Turn Location off, then raise an alarm | It is sent as quickly as always |
 | 10 | Cancel the alarm, then look at the phone's status bar | The location sign is gone |
@@ -37,7 +37,7 @@ Needs a second S26 Ultra, signed on as a second invented officer. "A" raises, "B
 | 14 | A walks 200 m | B's distance follows within a few seconds |
 | 15 | B: Open in Google Maps | Driving directions to A |
 | 16 | A: aeroplane mode on for 1 minute | B, after 30 seconds: an amber "Position is … old", and "… to last position" |
-| 17 | B: turn Location off | B sees "Location is off". A still sees that B is responding |
+| 17 | B: turn Location off | B sees "Location is off or limited", and after 30 seconds no distance. A still sees that B is responding |
 | 18 | A cancels | B: "Alarm ended", and "All locations from this alarm have been deleted" |
 
 Send back the numbers that did not match, and what you saw.

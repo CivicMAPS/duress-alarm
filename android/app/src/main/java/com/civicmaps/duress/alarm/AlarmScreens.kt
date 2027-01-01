@@ -87,7 +87,7 @@ private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions, where:
         when (own) {
             is Own.Sending -> {
                 Notice(StatusKind.Warning, "Not sent yet", "Still trying. Use your radio if you can.")
-                if (!where.allowed) LocationOff(actions)
+                if (!where.allowed) LocationOff(actions, seen = false)
             }
             is Own.Cancelling -> Notice(StatusKind.Warning, "Not cancelled yet", "Still trying. Hold the SOS button if you need help again.")
             is Own.Active -> {
@@ -98,7 +98,8 @@ private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions, where:
                         {
                             val at = places.coming[it.number]
                             val sub = if (at == null) "Answered ${clock(it.at, seconds = true)}" else "${distance(at.metres)}, ${where.ago(at.at)}"
-                            SettingRow(R.drawable.ic_navigation, it.who, sub) { Responding() }
+                            if (at != null && where.old(at.at)) SettingRow(R.drawable.ic_navigation, it.who, "Old position: $sub", subColor = StatusKind.Warning.text) { Responding() }
+                            else SettingRow(R.drawable.ic_navigation, it.who, sub) { Responding() }
                         }
                     }.toTypedArray())
                 } else if (own.alarm.otherPhones == 0) {
@@ -106,7 +107,9 @@ private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions, where:
                 } else {
                     Notice(StatusKind.Info, "No one has responded yet", "Your alarm was sent.")
                 }
-                if (where.allowed) WhatColleaguesSee(own.alarm.id, places.officer, where) else LocationOff(actions)
+                val seen = places.officer != null
+                if (where.allowed || seen) WhatColleaguesSee(own.alarm.id, places.officer, where)
+                if (!where.allowed) LocationOff(actions, seen)
             }
         }
         if (others.isNotEmpty()) {
@@ -115,9 +118,11 @@ private fun MyAlarm(own: Own, others: List<Alarm>, actions: AlarmActions, where:
     }
 }
 
+/** [seen] when a position was shared already. It may even go on, if only "all the time" is missing. */
 @Composable
-private fun LocationOff(actions: AlarmActions) {
-    Notice(StatusKind.Warning, "Location is off", "Colleagues cannot see where you are.")
+private fun LocationOff(actions: AlarmActions, seen: Boolean) {
+    if (seen) Notice(StatusKind.Warning, "Location is off or limited", "Your position may stop updating.")
+    else Notice(StatusKind.Warning, "Location is off", "Colleagues cannot see where you are.")
     PrimaryButton("Fix now", actions.allowLocation)
 }
 
@@ -216,7 +221,7 @@ private fun OneAlarm(alarm: Alarm, telling: Boolean, me: String, actions: AlarmA
         }
         if (telling) Notice(StatusKind.Warning, "${alarm.lastName} has not been told yet", "Still trying. Use your radio if you can.")
         WhereOfficerIs(alarm, at, answered, where)
-        if (answered && !where.allowed) LocationOff(actions)
+        if (answered && !where.allowed) LocationOff(actions, seen = where.mine != null)
     }
 }
 

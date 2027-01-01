@@ -335,11 +335,13 @@ class LiveServiceTest {
 
     @Test
     fun `an alarm is raised whatever Android says about location`() {
+        app.allowLocation()
         val service = start()
         shadowOf(service.get()).setThrowInStartForeground(SecurityException("no location"))
         app.desk.raise(Trigger.Button)
         later(10_000)
         assertNotNull(app.desk.state.value.own)
+        assertEquals("it still tries", 2, app.asking)
         assertEquals("Your alarm is not sent yet", title(Notices.RUNNING))
     }
 

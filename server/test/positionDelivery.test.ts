@@ -121,6 +121,17 @@ test('trouble with positions never holds up an alarm', async () => {
   await vi.waitFor(() => expect(JSON.stringify(jones.positions.at(-1))).toContain('0.02'), { timeout: 4_000 });
 });
 
+test('trouble at one client does not keep positions at another', async () => {
+  const id = await addAccount(beta, { number: `N${++n}`, passwordHash: hash });
+  await alpha.pool.query('alter table positions rename to hidden');
+  try {
+    await beta.pool.query('insert into positions (account_id, lat, lon, accuracy, taken_at) values ($1, 0, 0, 1, now())', [id]);
+    await vi.waitFor(async () => expect((await beta.pool.query('select 1 from positions')).rowCount).toBe(0), { timeout: 2_000 });
+  } finally {
+    await alpha.pool.query('alter table hidden rename to positions');
+  }
+});
+
 test('a position waiting for the database leaves room for alarms', async () => {
   const smith = await phone(one), jones = await phone(one);
   const crowd = await Promise.all(Array.from({ length: 12 }, () => phone(one)));

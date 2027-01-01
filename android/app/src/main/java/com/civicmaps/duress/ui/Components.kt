@@ -160,7 +160,7 @@ fun RowCard(vararg rows: @Composable () -> Unit) = Column(
 }
 
 @Composable
-fun SettingRow(@DrawableRes icon: Int, title: String, sub: String, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+fun SettingRow(@DrawableRes icon: Int, title: String, sub: String, onClick: (() -> Unit)? = null, subColor: Color = Tokens.Neutral600, trailing: (@Composable () -> Unit)? = null) {
     Row(
         (if (onClick == null) Modifier.semantics(mergeDescendants = true) {} else Modifier.clickable(onClick = onClick)).fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -168,7 +168,7 @@ fun SettingRow(@DrawableRes icon: Int, title: String, sub: String, onClick: (() 
         Icon(icon)
         Column(Modifier.weight(1f)) {
             Text(title, style = Civic.bodyBold, color = Tokens.Neutral900)
-            Text(sub, style = Civic.small, color = Tokens.Neutral600)
+            Text(sub, style = Civic.small, color = subColor)
         }
         if (trailing != null) trailing() else if (onClick != null) Icon(R.drawable.ic_chevron_right)
     }

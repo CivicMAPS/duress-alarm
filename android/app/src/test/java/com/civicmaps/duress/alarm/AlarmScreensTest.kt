@@ -222,7 +222,7 @@ class AlarmScreensTest {
         shown("Colleagues can see where you are")
         shown("Within 12 m, 2 s ago.")
         pass(40)
-        shown("1.9 km, 44 s ago")
+        shown("Old position: 1.9 km, 44 s ago")
         shown("Your position is 42 s old")
         shown("Say where you are by radio.")
         absent("can see where you are")
@@ -236,6 +236,22 @@ class AlarmScreensTest {
         pass(31)
         shown("Colleagues cannot see where you are yet")
         shown("Say where you are by radio.")
+    }
+
+    @Test
+    fun `with location off, a position colleagues already have is not denied`() {
+        where = where.copy(places = mapOf("m" to Places(Fix(0.01, 0.0717, 12f, 98_000))) + officer(3), mine = here, allowed = false)
+        var page: AlarmPage by mutableStateOf(AlarmPage.Mine(Own.Active(alarm("m", "SMITH", "p"))))
+        compose.show("C6-location-off-seen") { AlarmScreen(page, "4821", true, actions, where) }
+        shown("Colleagues can see where you are")
+        for (next in listOf(answered, answered)) {
+            shown("Location is off or limited")
+            shown("Your position may stop updating.")
+            absent("cannot see")
+            page = next
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("Fix now").assertIsDisplayed()
     }
 
     @Test

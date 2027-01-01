@@ -154,6 +154,16 @@ class LocationSharingTest {
     }
 
     @Test
+    fun `numbers that are not numbers never reach the server, which would drop the connection`() {
+        start()
+        app.findPosition(Double.NaN)
+        assertNull(mine.value)
+        later(2)
+        app.findPosition(0.01, Float.NaN)
+        assertEquals("as if the phone did not say", 1_000f, sent.single().accuracy)
+    }
+
+    @Test
     fun `no file holds a position`() {
         start()
         app.findPosition(0.0123)

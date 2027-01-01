@@ -41,7 +41,7 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: server/package-lock.json
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4, fixed because this job has the signing key
         with:
           packages: 'platform-tools platforms;android-37.2 build-tools;36.0.0 build-tools;37.0.0'
       - name: Unit tests, lint and build
@@ -52,6 +52,7 @@ jobs:
         run: |
           if [ -n "$TEST_SIGNING_KEY" ]; then
             export TEST_KEY_FILE="$RUNNER_TEMP/test.p12"
+            trap 'rm -f "$TEST_KEY_FILE"' EXIT
             base64 -d <<< "$TEST_SIGNING_KEY" > "$TEST_KEY_FILE"
           fi
           if [ -n "$GOOGLE_REGISTRATION" ]; then
