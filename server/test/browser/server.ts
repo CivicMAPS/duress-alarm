@@ -10,6 +10,7 @@ import { hashPassword } from '../../src/passwords.ts';
 import { SETUP_KEYS } from '../../src/readiness.ts';
 import { codeFrom, signInNew } from '../adminHelpers.ts';
 
+export const SECRET_KEY = randomBytes(32);
 export const PASSWORD = 'correct horse battery';
 const ADMIN_URL = process.env.DURESS_TEST_DATABASE_URL ?? 'postgres://duress:duress@localhost:5432/postgres';
 
@@ -37,7 +38,7 @@ export const test = base.extend<{ world: World }>({
     address.pathname = `/${name}`;
     const db = await openDatabase(address.href);
     const client = await db.forClient((await createClient(db, { code: 'EXAMPLE', name: 'Example Council', timeZone: 'Australia/Brisbane' })).id);
-    const config = testConfig();
+    const config = testConfig({ secretKey: SECRET_KEY });
     const app = await buildApp(db, config);
     const url = (await app.listen({ port: 0, host: '127.0.0.1' })).replace('127.0.0.1', 'localhost');
     config.publicUrl = url;

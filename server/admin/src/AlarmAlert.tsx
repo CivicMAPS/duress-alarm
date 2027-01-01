@@ -1,6 +1,6 @@
 import { Siren } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { Alarm, LiveData } from './api.ts';
+import type { AlarmList, LiveData } from './api.ts';
 import { siren } from './siren.ts';
 import { Note, time } from './ui.tsx';
 
@@ -8,10 +8,11 @@ const SOUND_EVERY_MS = 2_000;
 
 /** Above every page: a banner for each active alarm, and a sound until someone opens it. */
 export function AlarmAlert({ live, zone, onAlarms, silenced, silence }: {
-  live: LiveData<{ alarms: Alarm[] }>; zone: string; onAlarms: boolean; silenced: string[]; silence: () => void;
+  live: LiveData<AlarmList>; zone: string; onAlarms: boolean; silenced: string[]; silence: () => void;
 }) {
   const blocked = useSyncExternalStore(siren.subscribe, siren.blocked);
   const active = live.data?.alarms.filter((a) => !a.endedAt) ?? [];
+  const link = live.data?.platewatch;
   const waiting = active.some((a) => !silenced.includes(a.id));
   useEffect(() => {
     if (!blocked) return;
@@ -36,6 +37,8 @@ export function AlarmAlert({ live, zone, onAlarms, silenced, silence }: {
       ))}
       {onAlarms && waiting ? <div className="stop"><button className="btn" onClick={silence}>Stop sound</button></div> : null}
       <div role="status">{blocked ? <Note tone="warn">Sound is off. A new alarm will be silent here. <button className="btn alt" onClick={siren.unlock}>Turn sound on</button></Note> : null}</div>
+      <div role="status">{link?.late ? <Note tone="warn">PlateWatch is not answering. Alarms here work as usual, but may not show in PlateWatch. Tell dispatch by radio.</Note> : null}</div>
+      <div role="status">{link?.unknown.length ? <Note tone="warn">PlateWatch has a Code 1 for officer {link.unknown.join(', ')}, who has no account here. Phones here will not sound for it.</Note> : null}</div>
       <div role="status">{!onAlarms && (live.problem || live.staleSince) ? <Note tone="warn">A new alarm may not show or sound here. The server cannot be reached.</Note> : null}</div>
     </div>
   );

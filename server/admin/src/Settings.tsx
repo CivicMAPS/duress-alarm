@@ -13,14 +13,7 @@ export function SettingsPage({ me }: { me: Me }) {
     <>
       <h1>Settings</h1>
       <Stale since={settings.staleSince ?? admins.staleSince} zone={me.timeZone} />
-      <section className="card">
-        <h2>PlateWatch</h2>
-        <div className="li">
-          <div><b id="link">Share Code 1 with PlateWatch</b><span className="muted" id="link-why">An alarm in either product appears in both. Locations are never shared.</span></div>
-          <button role="switch" aria-checked="false" aria-labelledby="link" aria-describedby="link-why" className="sw" disabled /><b className="state">Off</b>
-        </div>
-        <Note tone="idle"><b>Not available yet</b><br />{settings.data.licensedPlateWatch ? 'This switch unlocks when the link is released.' : 'The link needs a PlateWatch licence and a later release.'} Duress Alarm works fully without it.</Note>
-      </section>
+      <Link settings={settings.data} saved={settings.reload} />
       <section className="card">
         <div className="bar"><h2 className="g">Administrators</h2><a className="btn alt" href="#/administrators/new">Add administrator</a></div>
         {admins.data.rows.map((a) => (
@@ -33,6 +26,35 @@ export function SettingsPage({ me }: { me: Me }) {
       <Recovery settings={settings.data} saved={settings.reload} />
       <Lowest settings={settings.data} saved={settings.reload} />
     </>
+  );
+}
+
+function Link({ settings, saved }: { settings: Settings; saved: () => Promise<void> }) {
+  const { setUp, on } = settings.platewatch;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function turn() {
+    setBusy(true);
+    setError('');
+    try {
+      await api('PUT', 'platewatch', { on: !on });
+      await saved();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card">
+      <h2>PlateWatch</h2>
+      <div className="li">
+        <div><b id="link">Share Code 1 with PlateWatch</b><span className="muted" id="link-why">An alarm in either product appears in both. PlateWatch sees the officer's location only until the alarm ends.</span></div>
+        <button role="switch" aria-checked={on} aria-labelledby="link" aria-describedby="link-why" aria-busy={busy} className="sw" disabled={!settings.licensedPlateWatch || !setUp} onClick={() => { if (!busy) void turn(); }} /><b className="state">{on ? 'On' : 'Off'}</b>
+      </div>
+      <ErrorNote>{error}</ErrorNote>
+      {settings.licensedPlateWatch && setUp ? null : <Note tone="idle">{settings.licensedPlateWatch ? 'CivicMAPS has not connected your PlateWatch yet.' : 'The link needs a PlateWatch licence.'} Duress Alarm works fully without it.</Note>}
+    </section>
   );
 }
 

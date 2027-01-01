@@ -6,16 +6,18 @@ export interface PhoneRow { id: string; lastName: string; number: string; status
 export interface Phone extends PhoneRow { email: string; disabled: boolean }
 export interface PhoneList { counts: Record<Status, number>; total: number; rows: PhoneRow[] }
 export interface Administrator { id: string; name: string; email: string; signInSetUp: boolean; disabled: boolean }
-export type Outcome = 'threat_resolved' | 'false_alarm' | 'activated_in_error' | 'closed_by_administrator';
+export type Outcome = 'threat_resolved' | 'false_alarm' | 'activated_in_error' | 'closed_by_administrator' | 'closed_in_platewatch';
 export interface Alarm {
-  id: string; lastName: string; number: string; raisedAt: string; raisedBy: 'button' | 'volume'; endedAt: string | null; outcome: Outcome | null; endedBy: string | null;
+  id: string; lastName: string; number: string; raisedAt: string; raisedBy: 'button' | 'volume' | 'platewatch'; endedAt: string | null; outcome: Outcome | null; endedBy: string | null;
   responders: { lastName: string; number: string; at: string }[]; phone: { status: Status; heardAt: string | null } | null;
 }
+/** `platewatch` is null while the link is off. */
+export interface AlarmList { alarms: Alarm[]; platewatch: { late: boolean; unknown: string[] } | null }
 export interface RecordList {
   total: number;
   rows: { id: string; lastName: string; number: string; raisedAt: string; endedAt: string; outcome: Outcome; endedBy: string; note: string | null; responders: number }[];
 }
-export interface Settings { minAppVersion: string; recoveryName: string | null; recoveryContact: string | null; licensedPlateWatch: boolean }
+export interface Settings { minAppVersion: string; recoveryName: string | null; recoveryContact: string | null; licensedPlateWatch: boolean; platewatch: { setUp: boolean; on: boolean } }
 
 export class ApiError extends Error {
   code: string;

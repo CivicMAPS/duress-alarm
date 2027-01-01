@@ -138,7 +138,7 @@ test("another client's account does not exist here", async () => {
 test('settings are kept, checked and recorded', async () => {
   expect((await send('PUT', 'settings', { minAppVersion: '1.2.0', recoveryName: 'J. Hughes', recoveryContact: 'recovery@example.gov.au' })).statusCode).toBe(204);
   expect((await send('PUT', 'settings', { minAppVersion: '1.2' })).statusCode).toBe(400);
-  expect((await send('GET', 'settings')).json()).toEqual({ minAppVersion: '1.2.0', recoveryName: 'J. Hughes', recoveryContact: 'recovery@example.gov.au', licensedPlateWatch: false });
+  expect((await send('GET', 'settings')).json()).toEqual({ minAppVersion: '1.2.0', recoveryName: 'J. Hughes', recoveryContact: 'recovery@example.gov.au', licensedPlateWatch: false, platewatch: { setUp: false, on: false } });
   expect((await alpha.pool.query("select count(*)::int as n from audit where action = 'settings_changed'")).rows[0].n).toBe(1);
 });
 

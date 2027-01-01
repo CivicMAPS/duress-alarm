@@ -1,17 +1,20 @@
 /** Commands CivicMAPS staff use to set up and support a client. See README.md. */
+import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { record } from './audit.ts';
 import { createClient, findClientByCode, type ClientDb } from './clients.ts';
-import { databaseConfig } from './config.ts';
+import { databaseConfig, readSecretKey } from './config.ts';
 import { openDatabase, tx, type Database } from './db.ts';
 import { endSessions } from './officers.ts';
 import { hashPassword, TEMPORARY_HOURS, temporaryPassword } from './passwords.ts';
+import { keyHash, setLink } from './platewatch.ts';
 
 const HELP = `Commands:
   make-password
   create-client --code --name --time-zone --admin-email --admin-name --admin-hash
   reset-administrator --code --email --hash
   set-client --code [--status active|review] [--platewatch on|off]
+  link-platewatch --code --url
   list-clients`;
 
 const [command, ...rest] = process.argv.slice(2);
@@ -82,6 +85,18 @@ const commands: Record<string, (db: Database) => Promise<string>> = {
       [client.id, status ?? null, platewatch ? platewatch === 'on' : null]);
     await record(pool, { actor: 'CivicMAPS', action: 'service_changed', detail: { status, platewatch } });
     return 'Changed.';
+  },
+
+  async 'link-platewatch'(db) {
+    const o = options(['code', 'url']);
+    const url = new URL(o.url);
+    const [, council, branch] = /^\/api\/duress-link\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(url.pathname) ?? [];
+    if (url.protocol !== 'https:' || !council) throw new Error('--url is https://<PlateWatch server>/api/duress-link/<council>/<branch>');
+    const secret = readSecretKey(), c = await clientNamed(db, o.code);
+    const key = randomBytes(32).toString('base64url');
+    await setLink(c, secret, url.href, key);
+    await record(c.pool, { actor: 'CivicMAPS', action: 'platewatch_link_key' });
+    return `Saved. Now run this on the PlateWatch server:\n  duress-link --council ${council} --branch ${branch} --key-sha256 ${keyHash(key)}`;
   },
 
   async 'list-clients'(db) {

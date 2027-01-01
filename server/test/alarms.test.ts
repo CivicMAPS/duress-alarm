@@ -25,7 +25,7 @@ beforeAll(async () => {
   beta = await db.forClient((await createClient(db, { code: 'BETA', name: 'Beta', timeZone: 'Australia/Brisbane' })).id);
 });
 beforeEach(async () => {
-  await alpha.pool.query('truncate alarms, acknowledgements');
+  await alpha.pool.query('truncate alarms, acknowledgements cascade');
   await alpha.pool.query("update sessions set ended_at = now(), ended_reason = 'signed_off' where ended_at is null");
   smith = await officer(alpha, 'SMITH');
   jones = await officer(alpha, 'JONES');

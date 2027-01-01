@@ -1,11 +1,13 @@
 import { Siren, Smartphone, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Line } from './Account.tsx';
-import { api, serverNow, type Alarm, type LiveData } from './api.ts';
+import { api, serverNow, type Alarm, type AlarmList, type LiveData } from './api.ts';
 import { ApiError } from './api.ts';
 import { ErrorNote, Field, Form, heard, message, Note, OUTCOME, Stale, StatusPill, time, when } from './ui.tsx';
 
-export function Alarms({ live, zone }: { live: LiveData<{ alarms: Alarm[] }>; zone: string }) {
+const BY = { button: 'By SOS button', volume: 'By volume down, 3 presses', platewatch: 'In PlateWatch' };
+
+export function Alarms({ live, zone }: { live: LiveData<AlarmList>; zone: string }) {
   const { data, problem, staleSince, readAt, reload } = live;
   // An alarm that ends while this page is open stays on it, to say how.
   const [seen, setSeen] = useState<string[]>([]);
@@ -38,7 +40,7 @@ function Active({ alarm: a, zone, now, changed }: { alarm: Alarm; zone: string; 
       <div className="code1"><Siren size={32} aria-hidden /><b>CODE 1</b><span>{a.lastName} {a.number}. Active for {minutes} min.</span></div>
       <div className="card">
         <div>
-          <Line icon={Siren} title={`Raised ${when(a.raisedAt, zone)}`} text={a.raisedBy === 'button' ? 'By SOS button' : 'By volume down, 3 presses'} />
+          <Line icon={Siren} title={`Raised ${when(a.raisedAt, zone)}`} text={BY[a.raisedBy]} />
           <Line icon={Users} title={count ? `${count} responding` : 'No one responding'} text={a.responders.map((r) => `${r.lastName} ${r.number} at ${time(r.at, zone)}`).join(', ')} />
           {a.phone ? <Line icon={Smartphone} title="Officer's phone" text={`Last heard ${heard(a.phone.heardAt, zone, now || undefined)}`}><StatusPill status={a.phone.status} /></Line> : null}
         </div>

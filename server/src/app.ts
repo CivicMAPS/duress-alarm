@@ -10,6 +10,7 @@ import type { Config } from './config.ts';
 import type { Database } from './db.ts';
 import { Live } from './live.ts';
 import { Limits } from './limits.ts';
+import { PlateWatch } from './platewatch.ts';
 import { Refusal } from './refusal.ts';
 import { adminAccountRoutes } from './routes/adminAccounts.ts';
 import { adminAlarmRoutes } from './routes/adminAlarms.ts';
@@ -87,16 +88,17 @@ export async function buildApp(db: Database, config: Config): Promise<FastifyIns
   const limits = new Limits(db, config.secretKey);
   officerRoutes(app, db, limits);
   officerAlarmRoutes(app, db);
-  const live = new Live(db, config);
+  const plateWatch = new PlateWatch(db, config);
+  const live = new Live(db, config, (client) => plateWatch.changed(client));
   await app.register(async (phones) => liveRoute(phones, db, live));
-  app.addHook('onReady', () => live.start());
-  app.addHook('onClose', () => live.stop());
+  app.addHook('onReady', async () => { await live.start(); plateWatch.start(); });
+  app.addHook('onClose', async () => { plateWatch.stop(); await live.stop(); });
   adminSessionRoutes(app, db, limits, config);
   await app.register(async (admin) => {
     admin.addHook('preValidation', async (req) => {
       (req as typeof req & { admin: AdminSession }).admin = await requireAdministrator(db, req);
     });
-    adminAccountRoutes(admin);
+    adminAccountRoutes(admin, config);
     adminPhoneRoutes(admin);
     adminAlarmRoutes(admin);
   });

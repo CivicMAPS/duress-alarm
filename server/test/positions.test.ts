@@ -28,7 +28,7 @@ beforeAll(async () => {
   beta = await db.forClient((await createClient(db, { code: 'BETA', name: 'Beta', timeZone: 'Australia/Brisbane' })).id);
 });
 beforeEach(async () => {
-  await alpha.pool.query('truncate alarms, acknowledgements, positions, routes');
+  await alpha.pool.query('truncate alarms, acknowledgements, positions, routes cascade');
   [smith, jones, lee] = [await officer(alpha, 'SMITH'), await officer(alpha, 'JONES'), await officer(alpha, 'LEE')];
   admin = { db: alpha, sessionId: randomUUID(), admin: { id: await addAccount(alpha, { role: 'administrator' }), name: 'A. Morgan' } } as unknown as AdminSession;
 });

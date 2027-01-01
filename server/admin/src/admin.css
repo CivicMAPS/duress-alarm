@@ -78,6 +78,8 @@ th { background: var(--civic-surface-sunken); font-size: 14px; height: 44px; }
 .li .you { width: 64px; text-align: right; }
 .sw { width: 52px; height: 30px; border: 0; border-radius: var(--radius-full); background: var(--civic-neutral-500); padding: 3px; }
 .sw::after { content: ''; display: block; width: 24px; height: 24px; border-radius: 50%; background: var(--civic-surface); }
+.sw[aria-checked="true"] { background: var(--civic-primary); }
+.sw[aria-checked="true"]::after { margin-left: auto; }
 .state { width: 36px; }
 
 .count { margin-left: auto; min-width: 28px; padding: 2px 8px; border-radius: var(--radius-full); background: var(--status-emergency); color: var(--civic-surface); text-align: center; font-weight: 700; }

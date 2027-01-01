@@ -1,6 +1,6 @@
 import { FileText, Settings as Gear, Siren, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { api, useLive, type Alarm, type Me } from './api.ts';
+import { api, useLive, type AlarmList, type Me } from './api.ts';
 import { AddAccount } from './AddAccount.tsx';
 import { AdministratorPage, OfficerPage } from './Account.tsx';
 import { AlarmAlert } from './AlarmAlert.tsx';
@@ -26,7 +26,7 @@ export function Shell({ me, signedOut }: { me: Me; signedOut: () => void }) {
   const [error, setError] = useState('');
   const on = area === 'administrators' ? 'settings' : ['alarms', 'records', 'settings'].includes(area!) ? area : 'officers';
   // Read on every page, also in the background, so that an alarm always shows and sounds.
-  const alarms = useLive<{ alarms: Alarm[] }>('alarms', false, true);
+  const alarms = useLive<AlarmList>('alarms', false, true);
   const current = alarms.data?.alarms.filter((a) => !a.endedAt).map((a) => a.id) ?? [];
   const active = current.length;
   const [silenced, setSilenced] = useState<string[]>([]);

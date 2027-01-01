@@ -34,3 +34,12 @@ Tests use `DURESS_TEST_DATABASE_URL` (default `postgres://duress:duress@localhos
 **An administrator cannot sign in.** Another administrator can reset them on the page. If there is no other, first confirm the request with the client's recovery contact, using details you already hold. Then use `make-password` and `reset-administrator`.
 
 **Service under review.** `set-client --status review` stops new accounts only. Officers can still sign on, and alarms always work.
+
+**Link a client to PlateWatch.** Both servers must have the link deployed, PlateWatch first.
+
+1. `set-client --code … --platewatch on`.
+2. `link-platewatch --code … --url https://<PlateWatch server>/api/duress-link/<council>/<branch>`. It makes the key, keeps it sealed and prints a command.
+3. Run that command on the PlateWatch server. It holds the key's hash, never the key.
+4. The client's administrator turns on "Share Code 1 with PlateWatch" in Settings. It stays off if PlateWatch does not answer or does not accept the key.
+
+Officers are matched by officer number, which must be written the same way in both. To replace the key, repeat steps 2 and 3.

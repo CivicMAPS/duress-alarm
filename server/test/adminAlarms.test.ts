@@ -33,7 +33,7 @@ beforeAll(async () => {
   app = await buildApp(db, testConfig());
   ({ cookie } = await signInNew(app, 'ALPHA', 'morgan@example.gov.au', PASSWORD));
 });
-beforeEach(() => alpha.pool.query('truncate alarms, acknowledgements'));
+beforeEach(() => alpha.pool.query('truncate alarms, acknowledgements cascade'));
 
 test('an alarm shows how it was raised, who answered, and when the phone was last heard', async () => {
   const smith = await officer(alpha, 'SMITH'), jones = await officer(alpha, 'JONES');

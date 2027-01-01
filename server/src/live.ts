@@ -61,7 +61,11 @@ export class Live {
   #sweeping = false;
   #relistening = false;
 
-  constructor(db: Database, config: Config) {
+  #changed: (clientId: string) => void;
+
+  /** `changed` is told of every change to a client's alarms, on whichever server copy it was made. */
+  constructor(db: Database, config: Config, changed: (clientId: string) => void = () => undefined) {
+    this.#changed = changed;
     this.#db = db;
     this.#config = config;
   }
@@ -280,6 +284,7 @@ export class Live {
     c.on('end', lost);
     c.on('notification', (n) => {
       const notice = JSON.parse(n.payload ?? '{}') as Notice;
+      if (notice.kind === 'alarms') this.#changed(notice.clientId);
       if (notice.kind === 'alarms' || notice.kind === 'positions') {
         const db = this.#phonesOf(notice.clientId)[0]?.session.db;
         if (db && notice.kind === 'alarms') this.#tell(db);
