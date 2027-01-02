@@ -46,6 +46,7 @@ echo yes | nohup bash duress-alarm/deploy/aws/setup.sh > setup.log 2>&1 &
 | Secrets | `HOSTED_ZONE_ID` | Printed by step 1, beside the domain |
 | Secrets | `ALARM_EMAIL` | Who is emailed when the server is at risk |
 | Variables | `TEST_DOMAIN` | The web address, without `https://`. It must be inside the domain above |
+| Variables | `PLATEWATCH_URL`, `PLATFORM_KEY_SHA256` | Later, for [linking from CivicMAPS Platform](#linking-from-civicmaps-platform) |
 
 **What this allows.** Whoever can change `main` and start the workflow can change this AWS account, because deploying makes networks, databases and roles. `setup.yaml` refuses changes to anything marked as PlateWatch's. That guards against mistakes, not against someone determined. Before live, use a separate AWS account for it, and require a review on `main`.
 
@@ -70,6 +71,18 @@ To switch routes off, put `not-set` back and repeat step 4. **Never delete the s
 
 Going back to a server older than 0.4.0 leaves the table `routes` unattended. Run `truncate routes` in each client's schema.
 
+## Linking from CivicMAPS Platform
+
+Optional. Until it is set up, links are made and removed with the commands in `server/README.md`. Alarms need none of it.
+
+1. Deploy PlateWatch first, then this server.
+2. **Set-up key, for PlateWatch.** AWS has already made it. In CloudShell, run the command that the Deploy log shows as `SetupKeyHashCommand`. It shows the key's hash. Give the hash to the PlateWatch server, as its own guide says.
+3. **Platform key.** The Platform server makes it and shows its hash. Put the hash, never the key, in the GitHub variable `PLATFORM_KEY_SHA256`.
+4. Put PlateWatch's address in the GitHub variable `PLATEWATCH_URL`, such as `https://platewatch.example.com`.
+5. Run Deploy again.
+
+To switch it off, empty `PLATFORM_KEY_SHA256` and deploy. Links stay as they are. An unlink already asked for still finishes.
+
 ## Monthly cost
 
 Sydney, from the AWS public price list on 31/12/2026, in US dollars before GST, for a 730-hour month.
@@ -83,7 +96,7 @@ Sydney, from the AWS public price list on 31/12/2026, in US dollars before GST, 
 | Load balancer | 0.0252 per hour | 18.40 | 18.40 |
 | Load balancer use, 1 unit at most for a small client | 0.008 per hour | 5.84 | 5.84 |
 | Public addresses: 2 load balancer, and 1 per server | 0.005 per hour each | 10.95 | 14.60 |
-| Secrets: 3 | 0.40 each | 1.20 | 1.20 |
+| Secrets: 4 | 0.40 each | 1.60 | 1.60 |
 | Alarms: 4 or 5 | 0.10 each | 0.40 | 0.50 |
 | **Total** | | **about 75** | **about 117** |
 

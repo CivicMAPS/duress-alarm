@@ -43,6 +43,10 @@ const restart = async (change?: Partial<Config>) => {
 // Each test has its own client, and two servers.
 beforeEach(async () => {
   await Promise.all((apps ?? []).map((a) => a.close()));
+  // A request the last servers still had under way would take this test's answers.
+  await settled(400);
+  // Nor does a link that it left half made go on in this one.
+  await c?.pool.query('delete from platewatch_link');
   await db.control.query("update clients set code = 'OLD' || upper(left(id::text, 8)) where code = 'ALPHA'");
   c = await db.forClient((await createClient(db, { code: 'ALPHA', name: 'Alpha', timeZone: 'Australia/Brisbane' })).id);
   Object.assign(pw, { mode: 'ok', code1s: [], bodies: [], lose: 0, hash: null, next: [], calls: [] });
@@ -72,7 +76,7 @@ async function officer() {
   const r = await apps[0]!.inject({ method: 'POST', url: '/api/officer/sign-on', payload: { code: 'ALPHA', login: number, password: PASSWORD, appVersion: '1.0.0' } });
   const headers = { authorization: `Bearer ${r.json().token}` };
   const call = async (path: string, payload: object) => (await apps[0]!.inject({ method: 'POST', url: `/api/officer/${path}`, payload, headers })).json();
-  return { number, press: async () => (await call('alarms', { phoneId, by: 'button' })).alarm.id as string, end: () => call('alarms/cancel', { phoneId, outcome: 'false_alarm' }) };
+  return { number, headers, press: async () => (await call('alarms', { phoneId, by: 'button' })).alarm.id as string, end: () => call('alarms/cancel', { phoneId, outcome: 'false_alarm' }) };
 }
 
 test('linking gives PlateWatch the hash of a new key, and sharing waits for the administrator', async () => {
@@ -106,7 +110,7 @@ test('unlinked during an alarm, that alarm is shared to its end, a new one is no
   expect(pw.bodies.at(-1).alarms).toMatchObject([{ id }]);
   expect((await turn(true)).json()).toEqual({ error: 'not_licensed' });
   expect(await link()).toMatchObject({ status: 409, body: { error: 'unlinking' } });
-  expect(pw.hash).not.toBeNull();
+  expect(pw.calls.filter((x) => x.method === 'DELETE')).toEqual([]);
   await o.end();
   await ended();
   expect(pw.code1s).toMatchObject([{ status: 'cancelled' }]);
@@ -157,11 +161,36 @@ test('with PlateWatch away, linking and unlinking say so, and finish by themselv
   expect(pw.hash).toBeNull();
 });
 
+test.each(['linking', 'unlinking'])('with PlateWatch gone halfway through %s, alarms here are raised, arrive and end as quickly as ever', async (state) => {
+  if (state === 'linking') pw.mode = 'silent';
+  const { linkId } = (await link()).body.link;
+  if (state === 'unlinking') {
+    await turn(true);
+    const before = await officer();
+    await before.press();
+    await until(() => expect(pw.code1s).toHaveLength(1));
+    pw.mode = 'silent';
+    await unlink(linkId);
+  }
+  await until(async () => expect(await read()).toMatchObject({ state, problem: 'platewatch_unreachable' }));
+  const o = await officer(), other = await officer();
+  const t = Date.now();
+  const id = await o.press();
+  // The other officer's phone is on the other server.
+  const at = (path: string) => apps[1]!.inject({ method: 'POST', url: `/api/officer/alarms/${id}/${path}`, payload: {}, headers: other.headers });
+  expect((await at('acknowledge')).json().alarm).toMatchObject({ id, endedAt: null, responding: true });
+  const list = await apps[1]!.inject({ url: '/api/admin/alarms', headers: { cookie } });
+  expect(list.json().alarms.map((a: { id: string }) => a.id)).toContain(id);
+  expect((await o.end()).alarm).toMatchObject({ id, outcome: 'false_alarm', endedAt: expect.any(String) });
+  expect(Date.now() - t).toBeLessThan(600);
+  expect(await read()).toMatchObject({ state });
+});
+
 test('a lost answer leaves one key after linking and none after unlinking', async () => {
   pw.next = ['unheard'];
-  const { linkId, state } = (await link()).body.link;
-  expect(state).toBe('linking');
+  const { linkId } = (await link()).body.link;
   await until(async () => expect((await read()).state).toBe('linked'));
+  expect(puts().length).toBeGreaterThan(1);
   expect(new Set(puts().map((p) => p.body.keySha256))).toEqual(new Set([pw.hash]));
   pw.next = ['unheard'];
   await unlink(linkId);
@@ -171,9 +200,9 @@ test('a lost answer leaves one key after linking and none after unlinking', asyn
 
 test('an answer that is not from PlateWatch itself settles nothing', async () => {
   pw.next = ['proxy401', 'proxy404'];
-  const { linkId, state } = (await link()).body.link;
-  expect(state).toBe('linking');
+  const { linkId } = (await link()).body.link;
   await until(async () => expect((await read()).state).toBe('linked'));
+  expect(puts()).toHaveLength(3);
   pw.next = ['proxy401', 'proxy404', 'proxy401'];
   await unlink(linkId);
   await ended();
@@ -200,7 +229,8 @@ test('refused only after a lost answer, the key is taken back first and the oper
 });
 
 test('cancelled while the first request is still on its way, no hash is left behind', async () => {
-  pw.next = ['slow'];
+  // The steady round may try again before the cancel.
+  pw.next = ['slow', 'down', 'down'];
   const { linkId, state } = (await link()).body.link;
   expect(state).toBe('linking');
   expect((await unlink(linkId)).body.link.state).toBe('unlinking');
@@ -287,4 +317,14 @@ test('the record says who and why, and no answer tells of an officer, a place or
     { actor: 'Sam Operator (CivicMAPS)', action: 'platewatch_unlink_asked', detail: { operatorId: 'op-1', reason } },
     { actor: 'CivicMAPS', action: 'platewatch_unlinked', detail: {} },
   ]);
+});
+
+test('a link made before this version carries over as linked, with its key and its switch', async () => {
+  await c.pool.query("insert into platewatch_link (url, key_sealed, enabled, held_until) values ('https://platewatch.example/api/duress-link/com/parking', 'sealed', true, 'infinity')");
+  await db.control.query('update clients set licensed_platewatch = true where id = $1', [c.client.id]);
+  await c.pool.query('alter table platewatch_link drop column link_id, drop column state, drop column since, drop column problem, drop column settles_at, drop column refused');
+  await c.pool.query("delete from schema_migrations where id = '006_link_control.sql'");
+  await db.prepareClient(c.client.id);
+  expect(await read()).toMatchObject({ state: 'linked', ...PARKING, linkId: expect.any(String), sharing: true, problem: null });
+  expect((await c.pool.query('select key_sealed from platewatch_link')).rows).toEqual([{ key_sealed: 'sealed' }]);
 });

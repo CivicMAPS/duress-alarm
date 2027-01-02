@@ -63,7 +63,7 @@ export async function startPlateWatch(): Promise<Server> {
         if (how === 'proxy401') return say(401, { message: 'Who are you?' });
         if (how === 'proxy404') return say(404, {});
         if (how === 'down') return say(503, {});
-        if (how === 'slow') return void setTimeout(() => setKey(req.method!, req.url!, key, body), 450);
+        if (how === 'slow') return void setTimeout(() => setKey(req.method!, req.url!, key, body), 600);
         const [status, out] = setKey(req.method!, req.url!, key, body);
         if (how === 'replaced') pw.hash = sha256('another');
         return how === 'unheard' || how === 'replaced' ? req.socket.destroy() : say(status, out);

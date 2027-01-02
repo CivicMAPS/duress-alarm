@@ -1,6 +1,6 @@
 # Contract: linking and unlinking Duress Alarm and PlateWatch from CivicMAPS Platform
 
-**Status: draft 4, 2 January 2027.** Includes the six changes from the PlateWatch review of draft 2. Nobody builds against it until the owner has approved it, with the choices at the end.
+**Status: agreed by both sides and approved by the owner, 2 January 2027.** The calls are as in draft 4. This version adds the owner's answers and how the set-up key is written.
 
 **What the owner asked for (2/1/2027):** the link can be removed when a licence has ended, and linking and unlinking work from the CivicMAPS operator console without the AWS terminal. The console is CivicMAPS Platform.
 
@@ -10,7 +10,7 @@ This adds to the link that is live. The exchange of alarms, `POST /api/duress-li
 
 ## Rules that always hold
 
-1. **An alarm never depends on any of this.** Raising, receiving and ending an alarm in either product works the same whatever state the link is in.
+1. **Each product stands alone (owner, 2/1/2027).** Each runs on its own licence, and the link is an optional addition that a client can have or not have. An alarm never depends on any of this: raising, receiving and ending an alarm in either product works the same whatever state the link is in, also halfway through a link or unlink, and with the Platform or the other product away.
 2. **Unlinking never cuts off an alarm under way.** A shared alarm stays shared until it has ended in both. Nothing new is shared from the moment of unlinking.
 3. **Linking does not start sharing.** It makes sharing possible. The client's administrator turns it on in Settings, as now. After an unlink the switch is off, and a new link starts with it off.
 4. **A key is used for one link only.** Each link gets a new key. Unlinking deletes it on both servers.
@@ -32,7 +32,7 @@ operator's browser -> Platform server -> Duress Alarm server -> PlateWatch serve
 | Set-up key | Duress Alarm server | PlateWatch | Making a link (part 2) |
 | Link key, one for each link | Duress Alarm server, sealed | PlateWatch branch, as now | Sharing alarms, and removing the link (part 2) |
 
-- Each is 32 random bytes in base64url, sent as `Authorization: Bearer <key>`, over HTTPS only. Hashes are compared in constant time. No key is ever logged, shown or returned.
+- Each is 32 random bytes, written in base64url or hexadecimal (43 or 64 characters), sent as `Authorization: Bearer <key>`, over HTTPS only. Hashes are compared in constant time. No key is ever logged, shown or returned.
 - The first two are set up once. Until its hash is set, a server answers 404 `not_available` to what that key opens. So each side can be deployed before the next one is ready.
 - The Platform key and the set-up key are for CivicMAPS servers only. No council sign-in, in either product, is ever accepted in their place, and none of the three keys works in place of another.
 - The link key is never given to a person or to the Platform. PlateWatch gets its SHA-256, and the key itself only as the `Authorization` of Duress Alarm's own calls, as today.
@@ -163,7 +163,7 @@ Errors use the shape the link already has: `{ "error": "<code>", "message": "…
 
 | Away | What happens |
 |---|---|
-| Platform | Nothing changes in either product: a link stays linked and alarms go on being shared. An unlink already accepted is finished without it. Neither product ever unlinks because the Platform is silent. A licence that ends meanwhile: see the owner's choice 1 |
+| Platform | Nothing changes in either product: a link stays linked and alarms go on being shared. An unlink already accepted is finished without it. Neither product ever unlinks because the Platform is silent. A licence that ends meanwhile: see the end of this contract |
 | Duress Alarm | The Platform shows "not known", never the last state as if it were current. Nothing is queued in the Platform: the operator asks again |
 | PlateWatch | A link stays `linking` and an unlink stays `unlinking`, with `problem` set. Duress Alarm keeps trying until it is done. Nothing new is shared meanwhile |
 
@@ -213,12 +213,16 @@ The Platform reads the state from Duress Alarm each time it shows it. So a chang
 
 PlateWatch, then Duress Alarm, then the Platform. Each only on the owner's word. Until the keys are set up, nothing changes for anyone.
 
-## For the owner to choose
+## What the owner chose
 
 Neither changes the calls above.
 
 1. **What happens when the licence for the link ends.** The Platform holds the date. Recommended by both sides: it reminds the operator before and after the date, and a person presses Unlink. A wrong date then does no harm. If the owner prefers an automatic end, the Platform makes the same Unlink call itself, once it can reach Duress Alarm. Neither product ever holds the date.
 2. **A second sign-in step for operators** (an authenticator code). Recommended: yes, before this goes live for a real client, because an operator can turn off a safety link.
+
+**The owner's answers, 2/1/2027:** yes to a reminder, with a person pressing Unlink. Yes to the authenticator code. One operator is enough to unlink.
+
+**Licence end dates, for the Platform (owner, 2/1/2027):** a licence is never switched off until an operator has set an end date for it. The licence holder is then notified 90, 60, 30, 14, 7, 5, 4, 3, 2 and 1 days before. This is the Platform's work and adds nothing to the calls above.
 
 ## Answers from the PlateWatch side
 
