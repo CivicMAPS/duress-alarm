@@ -1,6 +1,6 @@
 # PlateWatch link plan
 
-**Status: approved by the owner on 1/1/2027, with both recommendations below.** Tasks 1 to 5 and the server half of task 6 are built, in two pull requests: PlateWatch #210 and the one that carries this line.
+**Status: approved by the owner on 1/1/2027, with both recommendations below.** Tasks 1 to 5 and the server half of task 6 are built and merged: PlateWatch #210 and #13 here.
 
 **Goal:** a client licensed for both products can switch on one link, so an alarm raised in either app is one Code 1 in both.
 

@@ -37,9 +37,8 @@ Tests use `DURESS_TEST_DATABASE_URL` (default `postgres://duress:duress@localhos
 
 **Link a client to PlateWatch.** Both servers must have the link deployed, PlateWatch first.
 
-1. `set-client --code … --platewatch on`.
-2. `link-platewatch --code … --url https://<PlateWatch server>/api/duress-link/<council>/<branch>`. It makes the key, keeps it sealed and prints a command.
-3. Run that command on the PlateWatch server. It holds the key's hash, never the key.
-4. The client's administrator turns on "Share Code 1 with PlateWatch" in Settings. It stays off if PlateWatch does not answer or does not accept the key.
+1. In AWS CloudShell, run `deploy/aws/link-platewatch.sh`. It runs `set-client --platewatch on`, then `link-platewatch`, which makes the key, keeps it sealed and prints a command.
+2. Run that command on the PlateWatch server. It holds the key's hash, never the key.
+3. The client's administrator turns on "Share Code 1 with PlateWatch" in Settings. It stays off if PlateWatch does not answer or does not accept the key.
 
-Officers are matched by officer number, which must be written the same way in both. To replace the key, repeat steps 2 and 3.
+Officers are matched by officer number, which must be written the same way in both. To replace the key, repeat steps 1 and 2.
