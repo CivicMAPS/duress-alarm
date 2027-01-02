@@ -1,8 +1,10 @@
 # Contract: linking and unlinking Duress Alarm and PlateWatch from CivicMAPS Platform
 
-**Status: draft 1, 2 January 2027.** For review by the PlateWatch side. Nobody builds against it until both sides agree, and the owner has approved the choices at the end.
+**Status: draft 2, 2 January 2027.** For review by the PlateWatch side. Nobody builds against it until both sides agree, and the owner has approved the choices at the end.
 
 **What the owner asked for (2/1/2027):** the link can be removed when a licence has ended, and linking and unlinking work from the CivicMAPS operator console without the AWS terminal. The console is CivicMAPS Platform.
+
+**Licences (owner, 2/1/2027):** CivicMAPS Platform is where licences are deployed and handled for all CivicMAPS products and services. So the Platform holds the licence for the link and its end date. Duress Alarm and PlateWatch hold neither: they only do what they were last told. Licences for anything other than this link are outside this contract.
 
 This adds to the link that is live. The exchange of alarms, `POST /api/duress-link/<council>/<branch>`, does not change.
 
@@ -12,7 +14,8 @@ This adds to the link that is live. The exchange of alarms, `POST /api/duress-li
 2. **Unlinking never cuts off an alarm under way.** A shared alarm stays shared until it has ended in both. Nothing new is shared from the moment of unlinking.
 3. **Linking does not start sharing.** It makes sharing possible. The client's administrator turns it on in Settings, as now. After an unlink the switch is off, and a new link starts with it off.
 4. **A key is used for one link only.** Each link gets a new key. Unlinking deletes it on both servers.
-5. **Nothing about officers, alarms or places reaches the Platform.** The one exception: while unlinking waits, it says that a shared alarm is still open, without saying whose.
+5. **No officer, place or alarm detail reaches the Platform.** It gets one number: how many shared alarms are open.
+6. **Nothing is reported as done before it is.** A link or unlink that stopped halfway shows as `linking` or `unlinking`, goes on by itself, and can safely be asked for again.
 
 ## Who talks to whom
 
@@ -31,6 +34,8 @@ operator's browser -> Platform server -> Duress Alarm server -> PlateWatch serve
 
 - Each is 32 random bytes in base64url, sent as `Authorization: Bearer <key>`, over HTTPS only. Hashes are compared in constant time. No key is ever logged, shown or returned.
 - The first two are set up once. Until its hash is set, a server answers 404 `not_available` to what that key opens. So each side can be deployed before the next one is ready.
+- The Platform key and the set-up key are for CivicMAPS servers only. No council sign-in, in either product, is ever accepted in their place, and none of the three keys works in place of another.
+- The link key is never given to a person or to the Platform. PlateWatch gets its SHA-256, and the key itself only as the `Authorization` of Duress Alarm's own calls, as today.
 - Duress Alarm also has PlateWatch's address in its settings. A request can name a council and branch, never an address.
 
 ## Part 1: Platform to Duress Alarm
@@ -50,14 +55,16 @@ Times are ISO 8601 in UTC. Every answer is JSON. Errors are `{ "error": "<code>"
     "since": "2027-01-02T03:45:00.000Z",
     "sharing": true,
     "lastContactAt": "2027-01-02T05:00:00.000Z",
-    "waitingFor": null
+    "waitingFor": null,
+    "openSharedAlarms": 0,
+    "problem": null
   }
 }
 ```
 
 | `state` | Meaning | `waitingFor` |
 |---|---|---|
-| `not_linked` | No key on this server. Every other field of `link` is null, and `sharing` is false | null |
+| `not_linked` | No key on this server. `sharing` is false, `openSharedAlarms` is 0 and every other field is null | null |
 | `linking` | The key is made. PlateWatch has not yet confirmed it | `platewatch` |
 | `linked` | Both have it | null |
 | `unlinking` | Nothing new is shared. The keys are still to be deleted | `shared_alarm` or `platewatch` |
@@ -65,6 +72,8 @@ Times are ISO 8601 in UTC. Every answer is JSON. Errors are `{ "error": "<code>"
 - `since` is when the state began.
 - `sharing` is the client's own switch.
 - `lastContactAt` is the last good exchange of alarms. It stands still while sharing is off, so that is not a fault.
+- `openSharedAlarms` counts the shared alarms that have not yet ended in both.
+- `problem` is about the last try: `platewatch_unreachable`, `key_refused` (PlateWatch no longer holds the key, for example after its own `--off` command), or null. After `key_refused`, unlink and link again.
 
 ### Calls
 
@@ -131,6 +140,16 @@ No body. It needs no set-up key, so a link made with the AWS commands can be rem
 
 Errors use the shape the link already has: `{ "error": "<code>", "message": "…" }`.
 
+## When a server cannot be reached
+
+| Away | What happens |
+|---|---|
+| Platform | Nothing changes in either product: a link stays linked and alarms go on being shared. An unlink already accepted is finished without it. Neither product ever unlinks because the Platform is silent, or because of a date: they hold no date. A licence that ends meanwhile is unlinked when the Platform is back, or with the AWS command |
+| Duress Alarm | The Platform shows "not known", never the last state as if it were current. Nothing is queued in the Platform: the operator asks again |
+| PlateWatch | A link stays `linking` and an unlink stays `unlinking`, with `problem` set. Duress Alarm keeps trying until it is done. Nothing new is shared meanwhile |
+
+The Platform reads the state from Duress Alarm each time it shows it. So a change made with an AWS command shows there too.
+
 ## The AWS commands stay as the backup
 
 | Command | Change |
@@ -140,7 +159,7 @@ Errors use the shape the link already has: `{ "error": "<code>", "message": "…
 | Duress Alarm `set-client --platewatch off` | **Fixed:** also turns the client's switch off. Today it stays on, so sharing starts again by itself if the licence comes back |
 | PlateWatch `duress-link … --key-sha256` and `--off` | As now |
 
-The link made on 2/1/2027 carries over as `linked`, with its sharing switch as it is.
+**A link made with the AWS commands, like the live one,** carries over as `linked` with its own `linkId`, its key and its sharing switch as they are. Nobody has to link again. It can be unlinked from the Platform like any other.
 
 ## What each side proves with tests
 
@@ -152,6 +171,8 @@ The link made on 2/1/2027 carries over as `linked`, with its sharing switch as i
 5. A repeat of an old unlink does not remove a newer link.
 6. Two servers at once do each step once.
 7. No answer holds an officer number, a name, a place or a key.
+8. A link made by the older version carries over, keeps sharing through the update, and can be unlinked from the Platform.
+9. A council administrator's sign-in opens nothing in part 1.
 
 **PlateWatch**
 1. A second, different hash is refused and the first keeps working. The same hash again is accepted.
@@ -176,7 +197,7 @@ PlateWatch, then Duress Alarm, then the Platform. Each only on the owner's word.
 
 Neither changes the calls above.
 
-1. **Licence end date.** Recommended: the Platform keeps the date and reminds the operator, and a person presses Unlink. It never unlinks by itself, because a wrong date would quietly stop dispatch seeing alarms.
+1. **Licence end date.** The Platform holds it. When it passes, recommended: the Platform reminds the operator, and a person presses Unlink. It does not unlink by itself, because a wrong date would quietly stop dispatch seeing alarms.
 2. **A second sign-in step for operators** (an authenticator code). Recommended: yes, before this goes live for a real client, because an operator can turn off a safety link.
 
 ## Questions for the PlateWatch side
