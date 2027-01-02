@@ -9,7 +9,9 @@ export const pw = { code1s: [] as Code1[], bodies: [] as any[], keys: new Set<st
   hash: undefined as string | null | undefined,
   /** What becomes of the next PUTs and DELETEs. `unheard`: done, but the answer is lost. `slow`: lost, and done only later.
    *  `replaced`: done, but the answer is lost and someone puts another key in its place. */
-  next: [] as ('unheard' | 'slow' | 'replaced' | 'proxy401' | 'proxy404' | 'down')[], calls: [] as { method: string; auth: string; body: any }[] };
+  next: [] as ('unheard' | 'slow' | 'replaced' | 'proxy401' | 'proxy404' | 'down')[], calls: [] as { method: string; auth: string; body: any }[],
+  /** Happens once, after PlateWatch has the next alarms and before it answers. */
+  during: null as (() => Promise<unknown>) | null };
 function answer(b: any) {
   for (const e of b.ended) for (const c of pw.code1s) if (c.status === 'active' && c.officerNumber === e.officerNumber && (e.alerts.includes(c.id) || c.alarm === e.id)) Object.assign(c, { status: e.status, outcome: e.outcome, closedBy: e.by });
   const linked: { alarm: string; alert: string }[] = [];
@@ -51,7 +53,7 @@ export async function startPlateWatch(): Promise<Server> {
   const server = createServer((req, res) => {
     let text = '';
     req.on('data', (d) => { text += d; });
-    req.on('end', () => {
+    req.on('end', async () => {
       const say = (status: number, out: object) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(out));
       const key = (req.headers.authorization ?? '').replace('Bearer ', ''), body = text ? JSON.parse(text) : null;
       if (pw.mode === 'silent') return;
@@ -71,6 +73,9 @@ export async function startPlateWatch(): Promise<Server> {
       if (pw.hash !== undefined && (!pw.hash || sha256(key) !== pw.hash)) return say(401, { error: 'link_key' });
       pw.keys.add(req.headers.authorization ?? '');
       pw.bodies.push(body);
+      const during = pw.during;
+      pw.during = null;
+      await during?.();
       const out = answer(body);
       if (pw.lose > 0 && pw.lose--) return req.socket.destroy();
       say(200, out);

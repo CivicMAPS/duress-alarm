@@ -5,6 +5,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type pg from 'pg';
+import { lockAlarms } from './alarms.ts';
 import { record } from './audit.ts';
 import type { ClientDb } from './clients.ts';
 import type { Config } from './config.ts';
@@ -109,6 +110,8 @@ export async function makeLink(db: Database, config: Config, c: ClientDb, to: { 
 /** `linkId` null: whichever there is. False when there is none. */
 export async function startUnlink(db: Database, c: ClientDb, linkId: string | null, asked: Asked): Promise<boolean> {
   const found = await tx(c.pool, async (q) => {
+    // So that an alarm is either shared before this, or not at all.
+    await lockAlarms(q);
     const { rows: [link] } = await q.query<Link>(`select ${ROW} from platewatch_link for update`);
     if (!link) return false;
     if (linkId && link.link_id !== linkId) throw new Refusal(409, 'link_changed');
@@ -132,7 +135,8 @@ export async function giveKey(db: Database, config: Config, c: ClientDb, link: L
   const mine = "where link_id = $1 and state = 'linking'";
   if (r?.status === 200 && r.body?.linked === true) {
     await tx(c.pool, async (q) => {
-      const done = await q.query(`update platewatch_link set state = 'linked', since = now(), problem = null, settles_at = null ${mine}`, [link.link_id]);
+      // Back to what it was: this try was answered, but an earlier one may still be on its way.
+      const done = await q.query(`update platewatch_link set state = 'linked', since = now(), problem = null, settles_at = $2 ${mine}`, [link.link_id, link.settles_at]);
       if (done.rowCount) await record(q, { actor: 'CivicMAPS', action: 'platewatch_linked' });
     });
     return null;

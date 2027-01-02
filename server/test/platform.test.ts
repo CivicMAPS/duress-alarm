@@ -49,7 +49,7 @@ beforeEach(async () => {
   await c?.pool.query('delete from platewatch_link');
   await db.control.query("update clients set code = 'OLD' || upper(left(id::text, 8)) where code = 'ALPHA'");
   c = await db.forClient((await createClient(db, { code: 'ALPHA', name: 'Alpha', timeZone: 'Australia/Brisbane' })).id);
-  Object.assign(pw, { mode: 'ok', code1s: [], bodies: [], lose: 0, hash: null, next: [], calls: [] });
+  Object.assign(pw, { mode: 'ok', code1s: [], bodies: [], lose: 0, hash: null, next: [], calls: [], during: null });
   apps = [await start(), await start()];
   await addAccount(c, { role: 'administrator', email: 'admin@example.gov.au', passwordHash: hash });
   ({ cookie } = await signInNew(apps[0]!, 'ALPHA', 'admin@example.gov.au', PASSWORD));
@@ -237,6 +237,49 @@ test('cancelled while the first request is still on its way, no hash is left beh
   await ended();
   await settled(500);
   expect(pw.hash).toBeNull();
+});
+
+test('linked by a second try and unlinked while the first is still on its way, no hash is left behind', async () => {
+  pw.next = ['slow'];
+  const { linkId } = (await link()).body.link;
+  await until(async () => expect((await read()).state).toBe('linked'));
+  await unlink(linkId);
+  await ended();
+  await settled(700);
+  expect(pw.hash).toBeNull();
+});
+
+test('a Code 1 that PlateWatch tells of just as the link is removed is not taken over', async () => {
+  const { linkId } = (await link()).body.link;
+  await turn(true);
+  const o = await officer();
+  pw.during = async () => {
+    await unlink(linkId);
+    pw.code1s.push({ id: randomUUID(), officerNumber: o.number, officerName: null, raisedAt: Date.now(), alarm: null, status: 'active' });
+  };
+  await ended();
+  expect((await c.pool.query('select 1 from alarms')).rowCount).toBe(0);
+});
+
+test('an alarm not yet shared as the link is removed stays here', async () => {
+  const { linkId } = (await link()).body.link;
+  await turn(true);
+  const o = await officer(), q = await c.pool.connect();
+  try {
+    // What an unlink holds and does, stretched out over several rounds.
+    await q.query('begin');
+    await q.query('select 1 from alarm_state for update');
+    await c.pool.query("insert into alarms (account_id, phone_id, raised_by) select id, gen_random_uuid(), 'button' from accounts where officer_number = $1", [o.number]);
+    await settled(200);
+    await q.query('update platewatch_link set enabled = false');
+    await q.query('commit');
+  } finally {
+    q.release();
+  }
+  await unlink(linkId);
+  await ended();
+  expect((await c.pool.query('select 1 from platewatch_alarms')).rowCount).toBe(0);
+  expect(pw.code1s).toEqual([]);
 });
 
 test('asked at two servers at once, there is one link and one key', async () => {

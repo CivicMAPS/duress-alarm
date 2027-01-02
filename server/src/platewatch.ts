@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { AdminSession } from './administrators.ts';
-import { closedInPlateWatch, raisedInPlateWatch, shareActive } from './alarms.ts';
+import { closedInPlateWatch, lockAlarms, raisedInPlateWatch, shareActive } from './alarms.ts';
 import { record } from './audit.ts';
 import type { ClientDb } from './clients.ts';
 import type { Config } from './config.ts';
@@ -65,6 +65,7 @@ export async function switchLink(s: AdminSession, config: Config, on: boolean): 
     });
   }
   await tx(s.db.pool, async (c) => {
+    await lockAlarms(c);
     const { rowCount } = await c.query("update platewatch_link set enabled = $1, heard_at = case when $1 then now() end, unknown = '{}' where state = 'linked'", [on]);
     // Unlinked while PlateWatch was being asked.
     if (on && !rowCount) throw new Refusal(409, 'link_not_set_up');
@@ -158,7 +159,11 @@ export class PlateWatch {
     } catch (e) {
       const { keyRefused } = e as { keyRefused?: boolean };
       // PlateWatch no longer has the key, so nothing more can be shared or waited for.
-      if (keyRefused && link.state === 'unlinking') return forgetKey(this.#db, c, link);
+      if (keyRefused && link.state === 'unlinking') {
+        // Unless a first request could still bring it back.
+        if (link.settled) await forgetKey(this.#db, c, link);
+        return;
+      }
       await setProblem(c, link, keyRefused ? 'key_refused' : 'platewatch_unreachable');
       throw e;
     }
@@ -172,7 +177,7 @@ export class PlateWatch {
 
   async #share(c: ClientDb, link: Link & { on: boolean }): Promise<void> {
     // Those raised while the licence was off, with the switch left on.
-    if (link.on) await c.pool.query('insert into platewatch_alarms (alarm_id) select id from alarms where ended_at is null on conflict do nothing');
+    if (link.on && (await c.pool.query('select 1 from alarms where ended_at is null and id not in (select alarm_id from platewatch_alarms) limit 1')).rowCount) await tx(c.pool, shareActive);
     const sent = await this.#state(c);
     const heard = await exchange(this.#config, link, sent);
 
@@ -182,7 +187,7 @@ export class PlateWatch {
       if ((await c.pool.query('select 1 from platewatch_alerts where alert_id = $1', [o.id])).rowCount) continue;
       // Its first answer was lost.
       if (o.alarm && await this.#belongs(c, o.id, o.alarm)) continue;
-      if (link.on && !(await raisedInPlateWatch(c, o.id, o.officerNumber, o.raisedAt))) unknown.add(o.officerNumber);
+      if (link.on && !(await raisedInPlateWatch(c, link.link_id, o.id, o.officerNumber, o.raisedAt))) unknown.add(o.officerNumber);
     }
     const open = heard.open.map((o) => o.id);
     // An officer can have more than one Code 1 there. The alarm ends with the last of them.
