@@ -1,0 +1,186 @@
+# Contract: linking and unlinking Duress Alarm and PlateWatch from CivicMAPS Platform
+
+**Status: draft 1, 2 January 2027.** For review by the PlateWatch side. Nobody builds against it until both sides agree, and the owner has approved the choices at the end.
+
+**What the owner asked for (2/1/2027):** the link can be removed when a licence has ended, and linking and unlinking work from the CivicMAPS operator console without the AWS terminal. The console is CivicMAPS Platform.
+
+This adds to the link that is live. The exchange of alarms, `POST /api/duress-link/<council>/<branch>`, does not change.
+
+## Rules that always hold
+
+1. **An alarm never depends on any of this.** Raising, receiving and ending an alarm in either product works the same whatever state the link is in.
+2. **Unlinking never cuts off an alarm under way.** A shared alarm stays shared until it has ended in both. Nothing new is shared from the moment of unlinking.
+3. **Linking does not start sharing.** It makes sharing possible. The client's administrator turns it on in Settings, as now. After an unlink the switch is off, and a new link starts with it off.
+4. **A key is used for one link only.** Each link gets a new key. Unlinking deletes it on both servers.
+5. **Nothing about officers, alarms or places reaches the Platform.** The one exception: while unlinking waits, it says that a shared alarm is still open, without saying whose.
+
+## Who talks to whom
+
+```
+operator's browser -> Platform server -> Duress Alarm server -> PlateWatch server
+```
+
+- The Platform talks only to Duress Alarm. So one server owns the state of a link and finishes what it started, also after a restart or hours without PlateWatch.
+- The browser never holds any of the keys below and never calls Duress Alarm.
+
+| Key | Held by | Checked by, as a SHA-256 only | Used for |
+|---|---|---|---|
+| Platform key | Platform server | Duress Alarm | Part 1 |
+| Set-up key | Duress Alarm server | PlateWatch | Making a link (part 2) |
+| Link key, one for each link | Duress Alarm server, sealed | PlateWatch branch, as now | Sharing alarms, and removing the link (part 2) |
+
+- Each is 32 random bytes in base64url, sent as `Authorization: Bearer <key>`, over HTTPS only. Hashes are compared in constant time. No key is ever logged, shown or returned.
+- The first two are set up once. Until its hash is set, a server answers 404 `not_available` to what that key opens. So each side can be deployed before the next one is ready.
+- Duress Alarm also has PlateWatch's address in its settings. A request can name a council and branch, never an address.
+
+## Part 1: Platform to Duress Alarm
+
+Times are ISO 8601 in UTC. Every answer is JSON. Errors are `{ "error": "<code>" }`. Unknown fields in a request are refused (400); unknown fields in an answer are ignored.
+
+### The link, as every call returns it
+
+```json
+{
+  "client": { "id": "7c0e…", "code": "TEST", "name": "Test client", "status": "active" },
+  "link": {
+    "state": "linked",
+    "linkId": "1b9d…",
+    "council": "abc",
+    "branch": "parking",
+    "since": "2027-01-02T03:45:00.000Z",
+    "sharing": true,
+    "lastContactAt": "2027-01-02T05:00:00.000Z",
+    "waitingFor": null
+  }
+}
+```
+
+| `state` | Meaning | `waitingFor` |
+|---|---|---|
+| `not_linked` | No key on this server. Every other field of `link` is null, and `sharing` is false | null |
+| `linking` | The key is made. PlateWatch has not yet confirmed it | `platewatch` |
+| `linked` | Both have it | null |
+| `unlinking` | Nothing new is shared. The keys are still to be deleted | `shared_alarm` or `platewatch` |
+
+- `since` is when the state began.
+- `sharing` is the client's own switch.
+- `lastContactAt` is the last good exchange of alarms. It stands still while sharing is off, so that is not a fault.
+
+### Calls
+
+| Call | Body | Answer |
+|---|---|---|
+| `GET /api/platform/clients` | | 200 `{ "clients": [ … ] }`, each as above, by code |
+| `GET /api/platform/clients/<id>` | | 200, as above |
+| `POST /api/platform/clients/<id>/link` | `{ "council", "branch", "operator", "reason" }` | 200, as above |
+| `POST /api/platform/clients/<id>/unlink` | `{ "linkId", "operator", "reason" }` | 200, as above |
+
+- `operator` is `{ "id", "name" }` of the signed-in operator, taken from the Platform's session, never from the browser. `reason` is 3 to 500 characters. Both go into the client's record of changes here, with the time.
+- `council` matches `^[a-z][a-z0-9-]{1,15}$` and `branch` matches `^[a-z][a-z0-9-]{1,31}$`.
+- The Platform waits up to 15 seconds. After no answer it reads the client again rather than assuming anything.
+
+**Link.** It makes a key, saves it as `linking`, gives PlateWatch the hash, and answers `linked`. If PlateWatch does not answer, the call answers `linking` and this server keeps trying. Sending the same link again returns the current state and makes no second key.
+
+**Unlink.** In one step it ends the licence for the link, turns the switch off, and saves `unlinking`. It answers at once. Then this server waits for shared alarms to end, has PlateWatch delete its hash, and deletes the key. Sending it again returns the current state. It also cancels a link that is still `linking`. `linkId` must be the current one, so that a late repeat can never remove a newer link.
+
+| Status | `error` | When |
+|---|---|---|
+| 400 | `bad_request` | The body does not fit the above |
+| 401 | `platform_key` | Wrong or missing key |
+| 404 | `not_available` | The Platform key is not set up here |
+| 404 | `not_found` | No such client |
+| 409 | `setup_missing` | Link: PlateWatch's address or the set-up key is not set up here |
+| 409 | `linked_elsewhere` | Link: already linked to another council or branch. Unlink first |
+| 409 | `unlinking` | Link: the last unlink has not finished |
+| 409 | `link_changed` | Unlink: `linkId` is not the current link. Read the client again |
+| 409 | `platewatch_refused` with `reason` | Link: PlateWatch said no, for the `reason` in part 2. Nothing is kept |
+| 429 | `too_many_tries` with `retryAfterSeconds` | Too many wrong keys from one address |
+
+## Part 2: Duress Alarm to PlateWatch
+
+### `PUT /api/duress-link/<council>/<branch>/key`, with the set-up key
+
+Body: `{ "keySha256": "<64 lower-case hex digits>" }`
+
+| Status | Body | When | Duress Alarm then |
+|---|---|---|---|
+| 200 | `{ "linked": true }` | Saved, or this same hash was already there | `linked` |
+| 401 | `setup_key` | Wrong or missing set-up key | Drops the new key, answers `platewatch_refused` |
+| 404 | `not_found` | No such council or branch, or the set-up hash is not set here | The same |
+| 409 | `already_linked` | The branch has a different hash. It is left as it is | The same |
+| 422 | `invalid` | Not a hash | The same |
+| Anything else, or no answer | | | Stays `linking`, tries again |
+
+Two links asked for at once must not both get 200: the first hash saved wins.
+
+### `DELETE /api/duress-link/<council>/<branch>/key`, with the link key
+
+No body. It needs no set-up key, so a link made with the AWS commands can be removed too.
+
+| Status | Body | When | Duress Alarm then |
+|---|---|---|---|
+| 200 | `{ "linked": false }` | The hash is deleted | Deletes its key: `not_linked` |
+| 401 | `link_key` | PlateWatch does not hold this key: already deleted, or replaced | The same. This is what a repeat gets when the first answer was lost |
+| 409 | `alarm_open` | A Code 1 joined to a Duress Alarm alarm (`data.duressAlarm`) is still open | Keeps exchanging alarms, asks again later |
+| Anything else, or no answer, 404 included | | | Stays `unlinking`, tries again |
+
+- The check for open Code 1s and the deletion are one step: an exchange at the same moment comes wholly before or wholly after.
+- Duress Alarm asks only once its own shared alarms have ended and PlateWatch has been told. The 409 is a second safeguard.
+- Nothing else is deleted: PlateWatch keeps its Code 1s and their history. Places are already deleted when a Code 1 closes.
+- PlateWatch's own record says when a link was made or removed, without any key or hash.
+
+Errors use the shape the link already has: `{ "error": "<code>", "message": "…" }`.
+
+## The AWS commands stay as the backup
+
+| Command | Change |
+|---|---|
+| Duress Alarm `link-platewatch` | As now. Its link shows as `linked` in the Platform. Refused while `unlinking` |
+| Duress Alarm `unlink-platewatch` | New: the same as Unlink, for when the Platform is down |
+| Duress Alarm `set-client --platewatch off` | **Fixed:** also turns the client's switch off. Today it stays on, so sharing starts again by itself if the licence comes back |
+| PlateWatch `duress-link … --key-sha256` and `--off` | As now |
+
+The link made on 2/1/2027 carries over as `linked`, with its sharing switch as it is.
+
+## What each side proves with tests
+
+**Duress Alarm**
+1. Unlink with a shared alarm open: a place and the end still reach PlateWatch, a new alarm does not, and only then are the keys deleted.
+2. PlateWatch away at each step, and this server restarted in `linking` and in `unlinking`: it finishes by itself.
+3. The answer to the PUT or the DELETE lost: one key, and the right end state.
+4. Link, unlink, link again: a new key, the switch off.
+5. A repeat of an old unlink does not remove a newer link.
+6. Two servers at once do each step once.
+7. No answer holds an officer number, a name, a place or a key.
+
+**PlateWatch**
+1. A second, different hash is refused and the first keeps working. The same hash again is accepted.
+2. The set-up key cannot exchange alarms or delete. The link key cannot set a hash.
+3. Delete while a joined Code 1 is open is refused, and works after it closes. An ordinary Code 1 does not hold it up.
+4. A delete and an exchange at the same moment.
+5. All of it with the data still in the public schema, as on the live server, and with a registered context.
+
+**Platform**
+1. Signed-out or wrong-site requests reach nothing. The operator's name comes from the session.
+2. No answer, `linking` and `unlinking` are shown as they are, never as done.
+3. Unlink asks for a reason and a confirmation that says what happens.
+4. The Platform key is never in the page, a log or the record of changes.
+
+**Together:** the three real servers, through link, share, unlink with an alarm open, and link again.
+
+## Order of going live
+
+PlateWatch, then Duress Alarm, then the Platform. Each only on the owner's word. Until the keys are set up, nothing changes for anyone.
+
+## For the owner to choose
+
+Neither changes the calls above.
+
+1. **Licence end date.** Recommended: the Platform keeps the date and reminds the operator, and a person presses Unlink. It never unlinks by itself, because a wrong date would quietly stop dispatch seeing alarms.
+2. **A second sign-in step for operators** (an authenticator code). Recommended: yes, before this goes live for a real client, because an operator can turn off a safety link.
+
+## Questions for the PlateWatch side
+
+1. Can "no open joined Code 1" and the deletion be one step without making an officer's Code 1 wait?
+2. Is `data.duressAlarm` on every joined Code 1, also one that was first raised in PlateWatch?
+3. After the move to registered councils (D26), do the council and branch in the address stay the same?
