@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page } from '@playwright/test';
-import { setLink } from '../../src/platewatch.ts';
+import { setLink } from '../../src/linkControl.ts';
 import { codeFrom, PASSWORD, SECRET_KEY, test } from './server.ts';
 
 const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text });

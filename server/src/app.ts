@@ -19,6 +19,7 @@ import { adminPhoneRoutes } from './routes/adminPhones.ts';
 import { liveRoute } from './routes/live.ts';
 import { officerRoutes } from './routes/officer.ts';
 import { officerAlarmRoutes } from './routes/officerAlarms.ts';
+import { platformRoutes } from './routes/platform.ts';
 
 const PAGE = fileURLToPath(new URL('../dist-admin', import.meta.url));
 const HEADERS = {
@@ -102,6 +103,7 @@ export async function buildApp(db: Database, config: Config): Promise<FastifyIns
     adminPhoneRoutes(admin);
     adminAlarmRoutes(admin);
   });
+  await app.register((platform) => platformRoutes(platform, db, limits, config));
   // Built by `npm run build`. The server's own tests run without it.
   if (existsSync(PAGE)) {
     await app.register(serveFiles, {

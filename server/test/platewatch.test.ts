@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { buildApp } from '../src/app.ts';
@@ -8,53 +7,18 @@ import { createClient, type ClientDb } from '../src/clients.ts';
 import { testConfig } from '../src/config.ts';
 import type { Database } from '../src/db.ts';
 import { hashPassword } from '../src/passwords.ts';
-import { setLink } from '../src/platewatch.ts';
+import { setLink } from '../src/linkControl.ts';
 import { ORIGIN, post, signInNew } from './adminHelpers.ts';
+import { addressOf, pw, startPlateWatch, type Code1 } from './fakePlateWatch.ts';
 import { addAccount, freshDatabase } from './helpers.ts';
-
-/** PlateWatch as its server/duressLink.ts answers, kept in memory. */
-interface Code1 { id: string; officerNumber: string; officerName: string | null; raisedAt: number; alarm: string | null; status: string; outcome?: string; closedBy?: string; position?: unknown }
-const pw = { code1s: [] as Code1[], bodies: [] as any[], keys: new Set<string>(), mode: 'ok' as 'ok' | 'down' | 'refuse' | 'silent', lose: 0 };
-function answer(b: any) {
-  for (const e of b.ended) for (const c of pw.code1s) if (c.status === 'active' && c.officerNumber === e.officerNumber && (e.alerts.includes(c.id) || c.alarm === e.id)) Object.assign(c, { status: e.status, outcome: e.outcome, closedBy: e.by });
-  const linked: { alarm: string; alert: string }[] = [];
-  for (const a of b.alarms) {
-    if (!a.alerts.length) {
-      let c = pw.code1s.find((x) => x.alarm === a.id) ?? pw.code1s.find((x) => x.status === 'active' && x.officerNumber === a.officerNumber);
-      if (!c) pw.code1s.push(c = { id: a.id, officerNumber: a.officerNumber, officerName: a.officerName, raisedAt: a.raisedAt, alarm: a.id, status: 'active' });
-      linked.push({ alarm: a.id, alert: c.id });
-    }
-    for (const c of pw.code1s) if (a.alerts.includes(c.id) || linked.some((l) => l.alarm === a.id && l.alert === c.id)) Object.assign(c, { alarm: a.id, position: a.position });
-  }
-  const asked = [...b.alarms.flatMap((a: any) => a.alerts), ...linked.map((l) => l.alert)];
-  return {
-    linked, failed: 0, open: pw.code1s.filter((c) => c.status === 'active'),
-    closed: pw.code1s.filter((c) => c.status !== 'active' && asked.includes(c.id)).map((c) => ({ id: c.id, status: c.status, outcome: c.outcome ?? null, closedBy: c.closedBy ?? null })),
-  };
-}
 
 const PASSWORD = 'correct horse battery';
 let db: Database, c: ClientDb, one: FastifyInstance, two: FastifyInstance, server: Server, url: string, hash: string, cookie: string, n = 0;
 const config = testConfig({ linkMs: 50, linkTimeoutMs: 300 });
 
 beforeAll(async () => {
-  server = createServer((req, res) => {
-    let text = '';
-    req.on('data', (d) => { text += d; });
-    req.on('end', () => {
-      if (pw.mode === 'silent') return;
-      if (pw.mode === 'down') return res.writeHead(503).end('{}');
-      if (pw.mode === 'refuse') return res.writeHead(401).end('{}');
-      pw.keys.add(req.headers.authorization ?? '');
-      const body = JSON.parse(text);
-      pw.bodies.push(body);
-      const out = answer(body);
-      if (pw.lose > 0 && pw.lose--) return req.socket.destroy();
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(out));
-    });
-  });
-  await new Promise<void>((r) => { server.listen(0, '127.0.0.1', r); });
-  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/duress-link/com/parking`;
+  server = await startPlateWatch();
+  url = `${addressOf(server)}/api/duress-link/com/parking`;
   ({ db } = await freshDatabase());
   c = await db.forClient((await createClient(db, { code: 'ALPHA', name: 'Alpha', timeZone: 'Australia/Brisbane' })).id);
   hash = await hashPassword(PASSWORD);

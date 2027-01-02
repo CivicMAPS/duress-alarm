@@ -7,7 +7,7 @@ import { databaseConfig, readSecretKey } from './config.ts';
 import { openDatabase, tx, type Database } from './db.ts';
 import { endSessions } from './officers.ts';
 import { hashPassword, TEMPORARY_HOURS, temporaryPassword } from './passwords.ts';
-import { keyHash, setLink } from './platewatch.ts';
+import { keyHash, linkStatus, setLink, startUnlink } from './linkControl.ts';
 
 const HELP = `Commands:
   make-password
@@ -15,6 +15,7 @@ const HELP = `Commands:
   reset-administrator --code --email --hash
   set-client --code [--status active|review] [--platewatch on|off]
   link-platewatch --code --url
+  unlink-platewatch --code --reason
   list-clients`;
 
 const [command, ...rest] = process.argv.slice(2);
@@ -83,6 +84,8 @@ const commands: Record<string, (db: Database) => Promise<string>> = {
     const { client, pool } = await clientNamed(db, o.code);
     await db.control.query('update clients set status = coalesce($2, status), licensed_platewatch = coalesce($3, licensed_platewatch) where id = $1',
       [client.id, status ?? null, platewatch ? platewatch === 'on' : null]);
+    // Or sharing would start again by itself when the licence returns.
+    if (platewatch === 'off') await pool.query('update platewatch_link set enabled = false');
     await record(pool, { actor: 'CivicMAPS', action: 'service_changed', detail: { status, platewatch } });
     return 'Changed.';
   },
@@ -97,6 +100,14 @@ const commands: Record<string, (db: Database) => Promise<string>> = {
     await setLink(c, secret, url.href, key);
     await record(c.pool, { actor: 'CivicMAPS', action: 'platewatch_link_key' });
     return `Saved. Now run this on the PlateWatch server:\n  duress-link --council ${council} --branch ${branch} --key-sha256 ${keyHash(key)}`;
+  },
+
+  async 'unlink-platewatch'(db) {
+    const o = options(['code', 'reason']);
+    const c = await clientNamed(db, o.code);
+    if (!(await startUnlink(db, c, null, { actor: 'CivicMAPS', reason: o.reason }))) return 'Not linked.';
+    const { openSharedAlarms, problem } = await linkStatus(c);
+    return `Unlinking. Nothing new is shared. Shared alarms still open: ${openSharedAlarms}.${problem === 'platewatch_unreachable' ? ' PlateWatch does not answer.' : ''} The server finishes this by itself. Run this again to see whether it is done.`;
   },
 
   async 'list-clients'(db) {
