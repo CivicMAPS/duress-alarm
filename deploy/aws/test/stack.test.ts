@@ -80,7 +80,7 @@ test('only the server can reach the database', () => {
 });
 
 test('secrets come from Secrets Manager and never sit in plain settings', () => {
-  expect(container.Secrets.map((s: { Name: string }) => s.Name).sort()).toEqual(['DURESS_ROUTES_KEY', 'DURESS_SECRET_KEY', 'PGDATABASE', 'PGHOST', 'PGPASSWORD', 'PGPORT', 'PGUSER']);
+  expect(container.Secrets.map((s: { Name: string }) => s.Name).sort()).toEqual(['DURESS_PLATEWATCH_SETUP_KEY', 'DURESS_ROUTES_KEY', 'DURESS_SECRET_KEY', 'PGDATABASE', 'PGHOST', 'PGPASSWORD', 'PGPORT', 'PGUSER']);
   const plain = Object.fromEntries(container.Environment.map((e: { Name: string; Value: unknown }) => [e.Name, e.Value]));
   expect(plain).toEqual({ PORT: '8787', DURESS_PUBLIC_URL: `https://${DOMAIN}`, DURESS_TRUSTED_PROXIES: '10.0.0.0/16', DURESS_DB_CA_FILE: '/app/rds-ca.pem' });
 });
@@ -139,4 +139,20 @@ test('a missing or wrong setting stops before anything is made', () => {
   expect(run({ ...good, alarmEmail: undefined }).stderr).toContain('alarmEmail');
   expect(run({ ...good, environment: 'production' }).stderr).toContain('test or live');
   expect(run(good).status).toBe(0);
+});
+
+test('linking from CivicMAPS Platform: settings only when given, and no key outside AWS secrets', () => {
+  const env = (from: Template) => Object.values(from.findResources('AWS::ECS::TaskDefinition'))[0]!.Properties.ContainerDefinitions[0];
+  const names = (c: { Environment: { Name: string }[] }) => c.Environment.map((e) => e.Name);
+  expect(names(env(t))).not.toContain('DURESS_PLATEWATCH_URL');
+  expect(names(env(t))).not.toContain('DURESS_PLATFORM_KEY_SHA256');
+  expect(env(t).Secrets.map((s: { Name: string }) => s.Name)).toContain('DURESS_PLATEWATCH_SETUP_KEY');
+  const set = Template.fromStack(new DuressStack(new cdk.App(), 'Duress', {
+    env: { region: 'ap-southeast-2' }, environment: 'test', domainName: DOMAIN, hostedZoneId: 'Z0EXAMPLE', alarmEmail: 'ops@example.com',
+    plateWatchUrl: 'https://platewatch.example.com', platformKeySha256: 'a'.repeat(64),
+  }));
+  expect(env(set).Environment).toEqual(expect.arrayContaining([
+    { Name: 'DURESS_PLATEWATCH_URL', Value: 'https://platewatch.example.com' }, { Name: 'DURESS_PLATFORM_KEY_SHA256', Value: 'a'.repeat(64) }]));
+  const command = JSON.stringify(Object.values(t.findOutputs('SetupKeyHashCommand'))[0]!.Value);
+  expect(command).toMatch(/sha256sum \| cut -c1-64"/);
 });

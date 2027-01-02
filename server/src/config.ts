@@ -17,6 +17,12 @@ export interface Config {
   /** How often PlateWatch is asked, and how long it has to answer. */
   linkMs: number;
   linkTimeoutMs: number;
+  /** How long a request to PlateWatch that got no answer might still arrive there. */
+  linkSettleMs: number;
+  /** For linking from CivicMAPS Platform. Without them that part is off. */
+  plateWatchUrl?: string;
+  plateWatchSetupKey?: string;
+  platformKeySha256?: string;
   databaseUrl?: string;
   databaseCa?: string;
   log: (line: string) => void;
@@ -48,10 +54,21 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     pingMs: 30_000,
     linkMs: 2_000,
     linkTimeoutMs: 5_000,
+    linkSettleMs: 10_000,
+    ...linkControl(env),
     ...(routesKey && routesKey !== 'not-set' ? { router: googleRouter(routesKey, log) } : {}),
     ...databaseConfig(env),
     log,
   };
+}
+
+function linkControl(env: NodeJS.ProcessEnv): Pick<Config, 'plateWatchUrl' | 'plateWatchSetupKey' | 'platformKeySha256'> {
+  const entered = (name: string) => { const v = env[name]?.trim(); return v && v !== 'not-set' ? v : undefined; };
+  const url = entered('DURESS_PLATEWATCH_URL'), setupKey = entered('DURESS_PLATEWATCH_SETUP_KEY'), platform = entered('DURESS_PLATFORM_KEY_SHA256');
+  // A wrong one must not stop alarms, so it only leaves this part off.
+  const address = url && /^https:\/\/[a-z0-9.-]+$/.test(url) ? url : undefined;
+  const hash = platform && /^[0-9a-f]{64}$/.test(platform) ? platform : undefined;
+  return { ...(address ? { plateWatchUrl: address } : {}), ...(setupKey ? { plateWatchSetupKey: setupKey } : {}), ...(hash ? { platformKeySha256: hash } : {}) };
 }
 
 /** The database settings alone, for the commands. Without a URL, `pg` reads PGHOST and the rest. */
@@ -63,5 +80,5 @@ export function databaseConfig(env: NodeJS.ProcessEnv = process.env): { database
 }
 
 export function testConfig(change: Partial<Config> = {}): Config {
-  return { port: 0, publicUrl: 'https://duress.test', secretKey: randomBytes(32), pingMs: 30_000, linkMs: 2_000, linkTimeoutMs: 5_000, log: () => {}, ...change };
+  return { port: 0, publicUrl: 'https://duress.test', secretKey: randomBytes(32), pingMs: 30_000, linkMs: 2_000, linkTimeoutMs: 5_000, linkSettleMs: 10_000, log: () => {}, ...change };
 }

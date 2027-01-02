@@ -143,8 +143,8 @@ const MESSAGES: Record<string, string> = {
   not_found: 'That account was not found.',
   link_unreachable: 'PlateWatch did not answer, so the link stays off. Try again in a minute.',
   link_refused: 'PlateWatch does not accept the link yet, so it stays off. Ask CivicMAPS to finish connecting it.',
-  link_not_set_up: 'CivicMAPS has not connected your PlateWatch yet.',
-  not_licensed: 'The link needs a PlateWatch licence.',
+  link_not_set_up: 'Not linked. CivicMAPS can link your PlateWatch.',
+  not_licensed: 'Not linked. CivicMAPS can link your PlateWatch.',
   no_connection: 'The server cannot be reached. Check your connection and try again.',
 };
 export function message(e: unknown): string {

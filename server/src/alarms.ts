@@ -84,7 +84,8 @@ async function change<T extends { changed: boolean }>(db: ClientDb, work: (c: pg
   });
 }
 
-async function lockAlarms(c: pg.PoolClient): Promise<void> {
+/** Holds alarms still until the transaction ends. Taken before the link's row, never after it. */
+export async function lockAlarms(c: pg.PoolClient): Promise<void> {
   await c.query('select 1 from alarm_state for update');
 }
 
@@ -99,10 +100,11 @@ async function share(c: pg.PoolClient, db: ClientDb, alarmId: string): Promise<v
   if (db.client.licensedPlateWatch) await c.query('insert into platewatch_alarms (alarm_id) select $1 from platewatch_link where enabled', [alarmId]);
 }
 
-/** When the link is switched on. Holds alarms still, so each is shared either here or as it is raised. */
+/** Shares every active alarm if the link is on. Holds alarms still, so each is shared either here or as it is raised. */
 export async function shareActive(c: pg.PoolClient): Promise<void> {
   await lockAlarms(c);
-  await c.query('insert into platewatch_alarms (alarm_id) select id from alarms where ended_at is null on conflict do nothing');
+  await c.query(`insert into platewatch_alarms (alarm_id) select id from alarms
+    where ended_at is null and exists (select 1 from platewatch_link where enabled) on conflict do nothing`);
 }
 
 export async function raiseAlarm(s: OfficerSession, sentId: unknown, by: 'button' | 'volume'): Promise<Answer> {
@@ -172,8 +174,10 @@ export async function closeAlarm(s: AdminSession, alarmId: string, sentNote: str
  * PlateWatch has not heard of yet belongs to that ended alarm, and the next exchange closes it there. False when
  * no officer here has that number.
  */
-export async function raisedInPlateWatch(db: ClientDb, alertId: string, number: string, raisedAt: number): Promise<boolean> {
+export async function raisedInPlateWatch(db: ClientDb, linkId: string, alertId: string, number: string, raisedAt: number): Promise<boolean> {
   const { known } = await change(db, async (c) => {
+    // Switched off or unlinked while PlateWatch was answering.
+    if (!(await c.query('select 1 from platewatch_link where link_id = $1 and enabled', [linkId])).rowCount) return { changed: false, known: true };
     const { rows: [officer] } = await c.query<{ id: string }>("select id from accounts where role = 'officer' and officer_number = $1", [number]);
     if (!officer) return { changed: false, known: false };
     if ((await c.query('select 1 from platewatch_alerts where alert_id = $1', [alertId])).rowCount) return { changed: false, known: true };

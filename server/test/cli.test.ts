@@ -5,7 +5,7 @@ import { buildApp } from '../src/app.ts';
 import { findClientByCode } from '../src/clients.ts';
 import { testConfig } from '../src/config.ts';
 import type { Database } from '../src/db.ts';
-import { keyHash } from '../src/platewatch.ts';
+import { keyHash } from '../src/linkControl.ts';
 import { openSealed } from '../src/totp.ts';
 import { cookieOf, post, signInNew } from './adminHelpers.ts';
 import { freshDatabase } from './helpers.ts';
@@ -100,4 +100,26 @@ test('a PlateWatch link gives the command for PlateWatch, never the key itself',
   const key = openSealed(Buffer.from('ab'.repeat(32), 'hex'), link.key_sealed).toString();
   expect(made.out).toContain(`duress-link --council com --branch parking --key-sha256 ${keyHash(key)}`);
   expect(made.out).not.toContain(key);
+});
+
+test('the licence switched off also switches sharing off, and it stays off when the licence returns', async () => {
+  const { pool } = (await findClientByCode(db, 'ALPHA'))!;
+  await run('set-client', '--code', 'alpha', '--platewatch', 'on');
+  await pool.query('update platewatch_link set enabled = true');
+  expect((await run('set-client', '--code', 'alpha', '--platewatch', 'off')).code).toBe(0);
+  await run('set-client', '--code', 'alpha', '--platewatch', 'on');
+  expect((await pool.query('select enabled from platewatch_link')).rows).toEqual([{ enabled: false }]);
+});
+
+test('a link can be removed with a command when CivicMAPS Platform is down', async () => {
+  const { pool } = (await findClientByCode(db, 'ALPHA'))!;
+  await pool.query('update platewatch_link set enabled = true, held_by = gen_random_uuid(), held_until = \'infinity\'');
+  expect(await run('unlink-platewatch', '--code', 'alpha')).toMatchObject({ code: 1, out: expect.stringContaining('--reason') });
+  expect(await run('unlink-platewatch', '--code', 'alpha', '--reason', 'Licence ended')).toMatchObject({ code: 0, out: expect.stringContaining('Unlinking') });
+  expect((await pool.query('select state, enabled from platewatch_link')).rows).toEqual([{ state: 'unlinking', enabled: false }]);
+  expect((await findClientByCode(db, 'ALPHA'))!.client.licensedPlateWatch).toBe(false);
+  // Until that is done, a new key would leave the old one behind in PlateWatch.
+  expect(await run('link-platewatch', '--code', 'alpha', '--url', 'https://platewatch.example/api/duress-link/com/parking')).toMatchObject({ code: 1, out: expect.stringContaining('still being removed') });
+  await pool.query('delete from platewatch_link');
+  expect((await run('unlink-platewatch', '--code', 'alpha', '--reason', 'Licence ended')).out).toContain('Not linked');
 });

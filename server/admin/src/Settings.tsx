@@ -53,7 +53,7 @@ function Link({ settings, saved }: { settings: Settings; saved: () => Promise<vo
         <button role="switch" aria-checked={on} aria-labelledby="link" aria-describedby="link-why" aria-busy={busy} className="sw" disabled={!settings.licensedPlateWatch || !setUp} onClick={() => { if (!busy) void turn(); }} /><b className="state">{on ? 'On' : 'Off'}</b>
       </div>
       <ErrorNote>{error}</ErrorNote>
-      {settings.licensedPlateWatch && setUp ? null : <Note tone="idle">{settings.licensedPlateWatch ? 'CivicMAPS has not connected your PlateWatch yet.' : 'The link needs a PlateWatch licence.'} Duress Alarm works fully without it.</Note>}
+      {settings.licensedPlateWatch && setUp ? null : <Note tone="idle">Not linked. CivicMAPS can link your PlateWatch. Duress Alarm works fully without it.</Note>}
     </section>
   );
 }

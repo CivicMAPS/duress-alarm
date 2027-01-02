@@ -27,6 +27,9 @@ export interface DuressStackProps extends cdk.StackProps {
   hostedZoneId: string;
   /** Who is told when the service is at risk. */
   alarmEmail: string;
+  /** For linking from CivicMAPS Platform: PlateWatch's address, and the SHA-256 of the Platform's key. */
+  plateWatchUrl?: string;
+  platformKeySha256?: string;
 }
 
 const NETWORK = '10.0.0.0/16';
@@ -84,6 +87,12 @@ export class DuressStack extends cdk.Stack {
       secretStringValue: cdk.SecretValue.unsafePlainText('not-set'),
     });
 
+    // Shows PlateWatch that a new link comes from this server. PlateWatch is given only its hash.
+    const setupKey = new Secret(this, 'PlateWatchSetupKey', {
+      description: 'Duress Alarm: the key for making links with PlateWatch. See deploy/aws/README.md.',
+      generateSecretString: { passwordLength: 64, excludePunctuation: true, excludeUppercase: true, excludeCharacters: 'ghijklmnopqrstuvwxyz' },
+    });
+
     // Records only ever name this exact domain, so the name of the zone above it is not needed.
     const zone = HostedZone.fromHostedZoneAttributes(this, 'Zone', { hostedZoneId: props.hostedZoneId, zoneName: props.domainName });
     const fromDb = (field: string) => ecs.Secret.fromSecretsManager(db.secret!, field);
@@ -116,11 +125,14 @@ export class DuressStack extends cdk.Stack {
           DURESS_PUBLIC_URL: `https://${props.domainName}`,
           DURESS_TRUSTED_PROXIES: NETWORK,
           DURESS_DB_CA_FILE: '/app/rds-ca.pem',
+          ...(props.plateWatchUrl ? { DURESS_PLATEWATCH_URL: props.plateWatchUrl } : {}),
+          ...(props.platformKeySha256 ? { DURESS_PLATFORM_KEY_SHA256: props.platformKeySha256 } : {}),
         },
         secrets: {
           PGHOST: fromDb('host'), PGPORT: fromDb('port'), PGUSER: fromDb('username'), PGPASSWORD: fromDb('password'), PGDATABASE: fromDb('dbname'),
           DURESS_SECRET_KEY: ecs.Secret.fromSecretsManager(key),
           DURESS_ROUTES_KEY: ecs.Secret.fromSecretsManager(routesKey),
+          DURESS_PLATEWATCH_SETUP_KEY: ecs.Secret.fromSecretsManager(setupKey),
         },
         logDriver: new ecs.AwsLogDriver({ streamPrefix: 'duress', logRetention: RetentionDays.ONE_MONTH }),
       },
@@ -134,6 +146,9 @@ export class DuressStack extends cdk.Stack {
     this.#alarms(props, server, db);
 
     new cdk.CfnOutput(this, 'Url', { value: `https://${props.domainName}` });
+    new cdk.CfnOutput(this, 'SetupKeyHashCommand', {
+      value: `aws secretsmanager get-secret-value --region ${this.region} --secret-id ${setupKey.secretArn} --query SecretString --output text | tr -d '\\n' | sha256sum | cut -c1-64`,
+    });
     // CivicMAPS commands (server/README.md) run as a task of the server itself, so the database lets them in.
     new cdk.CfnOutput(this, 'RunCommand', {
       value: [

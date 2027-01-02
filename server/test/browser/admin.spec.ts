@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page } from '@playwright/test';
-import { setLink } from '../../src/platewatch.ts';
+import { setLink } from '../../src/linkControl.ts';
 import { codeFrom, PASSWORD, SECRET_KEY, test } from './server.ts';
 
 const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text });
@@ -168,7 +168,7 @@ test('settings ask for a second administrator and a recovery contact', async ({ 
   await world.signIn(page);
   await expect(page.getByText('Finish setting up')).toBeVisible();
   await page.getByRole('link', { name: 'Settings' }).click();
-  await expect(page.getByText('The link needs a PlateWatch licence')).toBeVisible();
+  await expect(page.getByText('Not linked. CivicMAPS can link your PlateWatch.')).toBeVisible();
   await expect(page.getByRole('switch')).toBeDisabled();
   await accessible(page);
   await page.screenshot({ path: 'test-results/settings.png' });
@@ -195,7 +195,7 @@ test('the PlateWatch link is switched on and off, and warns of trouble on every 
     await world.signIn(page);
     await world.db.control.query('update clients set licensed_platewatch = true');
     await link(page, 'Settings').click();
-    await expect(page.getByText('CivicMAPS has not connected your PlateWatch yet')).toBeVisible();
+    await expect(page.getByText('Not linked. CivicMAPS can link your PlateWatch.')).toBeVisible();
     await expect(page.getByRole('switch')).toBeDisabled();
     await setLink(world.client, SECRET_KEY, `http://127.0.0.1:${(plateWatch.address() as AddressInfo).port}/`, 'k'.repeat(43));
     const share = page.getByRole('switch', { name: 'Share Code 1 with PlateWatch' });

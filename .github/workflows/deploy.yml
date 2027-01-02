@@ -28,6 +28,9 @@ jobs:
         working-directory: deploy/aws
     env:
       DOMAIN: ${{ vars.TEST_DOMAIN }}
+      # Empty until linking from CivicMAPS Platform is set up. The second is a hash, not a key.
+      PLATEWATCH: ${{ vars.PLATEWATCH_URL }}
+      PLATFORM_HASH: ${{ vars.PLATFORM_KEY_SHA256 }}
       # Logs of a public repository are public. GitHub hides the values of secrets in them.
       ZONE: ${{ secrets.HOSTED_ZONE_ID }}
       EMAIL: ${{ secrets.ALARM_EMAIL }}
@@ -53,10 +56,10 @@ jobs:
           aws-region: ap-southeast-2
           mask-aws-account-id: true
       - name: Show what would change
-        run: npx cdk diff -c environment=test -c domainName="$DOMAIN" -c hostedZoneId="$ZONE" -c alarmEmail="$EMAIL"
+        run: npx cdk diff -c environment=test -c domainName="$DOMAIN" -c hostedZoneId="$ZONE" -c alarmEmail="$EMAIL" -c plateWatchUrl="$PLATEWATCH" -c platformKeySha256="$PLATFORM_HASH"
       - name: Deploy
         if: inputs.action == 'Deploy'
-        run: npx cdk deploy --require-approval never -c environment=test -c domainName="$DOMAIN" -c hostedZoneId="$ZONE" -c alarmEmail="$EMAIL"
+        run: npx cdk deploy --require-approval never -c environment=test -c domainName="$DOMAIN" -c hostedZoneId="$ZONE" -c alarmEmail="$EMAIL" -c plateWatchUrl="$PLATEWATCH" -c platformKeySha256="$PLATFORM_HASH"
       - name: Check it answers
         if: inputs.action == 'Deploy'
         run: |

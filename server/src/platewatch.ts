@@ -4,15 +4,15 @@
  * state of the shared alarms and hears which Code 1s are open there. So a lost answer, a restart or hours
  * without PlateWatch lose nothing, and an alarm never waits for it.
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { AdminSession } from './administrators.ts';
-import { closedInPlateWatch, raisedInPlateWatch, shareActive } from './alarms.ts';
+import { closedInPlateWatch, lockAlarms, raisedInPlateWatch, shareActive } from './alarms.ts';
 import { record } from './audit.ts';
 import type { ClientDb } from './clients.ts';
 import type { Config } from './config.ts';
 import { tx, type Database } from './db.ts';
+import { forgetKey, giveKey, sendAlarms, setProblem, takeKeyBack, type Link } from './linkControl.ts';
 import { Refusal } from './refusal.ts';
-import { openSealed, seal } from './totp.ts';
 
 /** Longer than one exchange may take. */
 const HOLD_S = 10;
@@ -26,7 +26,6 @@ const OUTCOME: Record<string, { status: 'cleared' | 'cancelled'; outcome: string
   closed_by_administrator: { status: 'cleared', outcome: 'Closed by an administrator' },
 };
 
-interface Link { url: string; key_sealed: string }
 interface Sent { alarms: { id: string; alerts: string[] }[]; ended: { id: string }[]; received: object[] }
 interface Heard {
   linked: { alarm: string; alert: string }[];
@@ -34,23 +33,11 @@ interface Heard {
   closed: { id: string; outcome: string | null; closedBy: string | null }[];
 }
 
-export async function setLink(c: ClientDb, secretKey: Buffer, url: string, key: string): Promise<void> {
-  await c.pool.query(
-    `insert into platewatch_link (url, key_sealed) values ($1, $2)
-     on conflict (only_row) do update set url = excluded.url, key_sealed = excluded.key_sealed`, [url, seal(secretKey, Buffer.from(key))]);
-}
-/** What PlateWatch is given in place of the key. */
-export const keyHash = (key: string) => createHash('sha256').update(key).digest('hex');
-
 async function exchange(config: Config, link: Link, sent: Sent): Promise<Heard> {
-  const r = await fetch(link.url, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(config.linkTimeoutMs),
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${openSealed(config.secretKey, link.key_sealed)}` },
-    body: JSON.stringify(sent),
-  });
-  if (!r.ok) throw Object.assign(new Error(`answered ${r.status}`), { status: r.status });
-  const heard = await r.json() as Heard;
-  if (![heard.linked, heard.open, heard.closed].every(Array.isArray)) throw new Error('strange answer');
+  const { status, body, error } = await sendAlarms(config, link, sent);
+  if (status !== 200) throw Object.assign(new Error(`answered ${status}`), { status, keyRefused: status === 401 && error === 'link_key' });
+  const heard = body as Heard | null;
+  if (!heard || ![heard.linked, heard.open, heard.closed].every(Array.isArray)) throw new Error('strange answer');
   return heard;
 }
 
@@ -63,7 +50,7 @@ export async function linkHealth(c: ClientDb): Promise<{ late: boolean; unknown:
 }
 
 export async function linkSettings(c: ClientDb): Promise<{ setUp: boolean; on: boolean }> {
-  const { rows } = await c.pool.query<{ enabled: boolean }>('select enabled from platewatch_link');
+  const { rows } = await c.pool.query<{ enabled: boolean }>("select enabled from platewatch_link where state = 'linked'");
   return { setUp: !!rows[0], on: !!rows[0]?.enabled && c.client.licensedPlateWatch };
 }
 
@@ -71,15 +58,18 @@ export async function linkSettings(c: ClientDb): Promise<{ setUp: boolean; on: b
 export async function switchLink(s: AdminSession, config: Config, on: boolean): Promise<void> {
   if (on) {
     if (!s.db.client.licensedPlateWatch) throw new Refusal(409, 'not_licensed');
-    const { rows: [link] } = await s.db.pool.query<Link>('select url, key_sealed from platewatch_link');
+    const { rows: [link] } = await s.db.pool.query<Link>("select * from platewatch_link where state = 'linked'");
     if (!link) throw new Refusal(409, 'link_not_set_up');
     await exchange(config, link, { alarms: [], ended: [], received: [] }).catch((e: { status?: number }) => {
       throw new Refusal(409, e.status === 401 || e.status === 404 ? 'link_refused' : 'link_unreachable');
     });
   }
   await tx(s.db.pool, async (c) => {
+    await lockAlarms(c);
+    const { rowCount } = await c.query("update platewatch_link set enabled = $1, heard_at = case when $1 then now() end, unknown = '{}' where state = 'linked'", [on]);
+    // Unlinked while PlateWatch was being asked.
+    if (on && !rowCount) throw new Refusal(409, 'link_not_set_up');
     if (on) await shareActive(c);
-    await c.query("update platewatch_link set enabled = $1, heard_at = case when $1 then now() end, unknown = '{}'", [on]);
     await record(c, { actor: s.admin.name, action: 'platewatch_link', detail: { on } });
   });
 }
@@ -149,14 +139,45 @@ export class PlateWatch {
   }
 
   async #talk(c: ClientDb): Promise<void> {
-    const { rows: [link] } = await c.pool.query<Link & { on: boolean }>(
+    const { rows: [link] } = await c.pool.query<Link & { on: boolean; open: boolean; alarm_open: boolean; settled: boolean }>(
       `update platewatch_link set held_by = $1, held_until = now() + interval '${HOLD_S} seconds'
         where (held_by = $1 or held_until < now())
-          and ((enabled and $2) or exists (select 1 from platewatch_alarms where told_at is null))
-        returning url, key_sealed, enabled and $2 as on`, [this.#me, c.client.licensedPlateWatch]);
+          and (state <> 'linked' or (enabled and $2) or exists (select 1 from platewatch_alarms where told_at is null))
+        returning *, enabled and $2 as on, exists (select 1 from platewatch_alarms where told_at is null) as open,
+          problem is not distinct from 'alarm_open' as alarm_open, coalesce(settles_at < now(), true) as settled`, [this.#me, c.client.licensedPlateWatch]);
     if (!link) return;
+    if (link.state === 'linking') {
+      await giveKey(this.#db, this.#config, c, link);
+      return;
+    }
+    if (link.state === 'unlinking' && !link.open && !link.alarm_open) {
+      if (link.settled) await takeKeyBack(this.#db, this.#config, c, link);
+      return;
+    }
+    try {
+      await this.#share(c, link);
+    } catch (e) {
+      const { keyRefused } = e as { keyRefused?: boolean };
+      // PlateWatch no longer has the key, so nothing more can be shared or waited for.
+      if (keyRefused && link.state === 'unlinking') {
+        // Unless a first request could still bring it back.
+        if (link.settled) await forgetKey(this.#db, c, link);
+        return;
+      }
+      await setProblem(c, link, keyRefused ? 'key_refused' : 'platewatch_unreachable');
+      throw e;
+    }
+    if (link.state !== 'unlinking' || !link.alarm_open) return;
+    // PlateWatch said that a shared Code 1 was still open there. Ask again, now that both have talked.
+    const { rowCount } = await c.pool.query(
+      `update platewatch_link set held_until = now() + interval '${HOLD_S} seconds'
+        where link_id = $1 and held_by = $2 and not exists (select 1 from platewatch_alarms where told_at is null)`, [link.link_id, this.#me]);
+    if (rowCount) await takeKeyBack(this.#db, this.#config, c, link);
+  }
+
+  async #share(c: ClientDb, link: Link & { on: boolean }): Promise<void> {
     // Those raised while the licence was off, with the switch left on.
-    if (link.on) await c.pool.query('insert into platewatch_alarms (alarm_id) select id from alarms where ended_at is null on conflict do nothing');
+    if (link.on && (await c.pool.query('select 1 from alarms where ended_at is null and id not in (select alarm_id from platewatch_alarms) limit 1')).rowCount) await tx(c.pool, shareActive);
     const sent = await this.#state(c);
     const heard = await exchange(this.#config, link, sent);
 
@@ -166,7 +187,7 @@ export class PlateWatch {
       if ((await c.pool.query('select 1 from platewatch_alerts where alert_id = $1', [o.id])).rowCount) continue;
       // Its first answer was lost.
       if (o.alarm && await this.#belongs(c, o.id, o.alarm)) continue;
-      if (link.on && !(await raisedInPlateWatch(c, o.id, o.officerNumber, o.raisedAt))) unknown.add(o.officerNumber);
+      if (link.on && !(await raisedInPlateWatch(c, link.link_id, o.id, o.officerNumber, o.raisedAt))) unknown.add(o.officerNumber);
     }
     const open = heard.open.map((o) => o.id);
     // An officer can have more than one Code 1 there. The alarm ends with the last of them.
@@ -176,7 +197,7 @@ export class PlateWatch {
         where alarm_id = any($1::uuid[])
            or (told_at is not null and alarm_id in (select alarm_id from platewatch_alerts where alert_id = any($2::text[])))`,
       [sent.ended.map((a) => a.id), open]);
-    await c.pool.query('update platewatch_link set heard_at = now(), unknown = $1', [[...unknown].sort()]);
+    await c.pool.query("update platewatch_link set heard_at = now(), problem = case when problem = 'alarm_open' then problem end, unknown = $1 where link_id = $2", [[...unknown].sort(), link.link_id]);
   }
 
   /** False when the alarm is not one of ours. */
