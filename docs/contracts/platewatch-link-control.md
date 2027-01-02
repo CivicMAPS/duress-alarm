@@ -1,10 +1,10 @@
 # Contract: linking and unlinking Duress Alarm and PlateWatch from CivicMAPS Platform
 
-**Status: draft 2, 2 January 2027.** For review by the PlateWatch side. Nobody builds against it until both sides agree, and the owner has approved the choices at the end.
+**Status: draft 3, 2 January 2027.** For review by the PlateWatch side. Nobody builds against it until both sides agree, and the owner has approved the choices at the end.
 
 **What the owner asked for (2/1/2027):** the link can be removed when a licence has ended, and linking and unlinking work from the CivicMAPS operator console without the AWS terminal. The console is CivicMAPS Platform.
 
-**Licences (owner, 2/1/2027):** CivicMAPS Platform is where licences are deployed and handled for all CivicMAPS products and services. So the Platform holds the licence for the link and its end date. Duress Alarm and PlateWatch hold neither: they only do what they were last told. Licences for anything other than this link are outside this contract.
+**Licences (owner, 2/1/2027):** CivicMAPS Platform is where licences are deployed and handled for all CivicMAPS products and services. So the Platform holds the licence for the link and its end date. Duress Alarm and PlateWatch keep no licence record: they only do what they were last told. (If the owner chooses B at the end, Duress Alarm also keeps a copy of the end date.) Licences for anything other than this link are outside this contract.
 
 This adds to the link that is live. The exchange of alarms, `POST /api/duress-link/<council>/<branch>`, does not change.
 
@@ -37,6 +37,21 @@ operator's browser -> Platform server -> Duress Alarm server -> PlateWatch serve
 - The Platform key and the set-up key are for CivicMAPS servers only. No council sign-in, in either product, is ever accepted in their place, and none of the three keys works in place of another.
 - The link key is never given to a person or to the Platform. PlateWatch gets its SHA-256, and the key itself only as the `Authorization` of Duress Alarm's own calls, as today.
 - Duress Alarm also has PlateWatch's address in its settings. A request can name a council and branch, never an address.
+
+## Which council is which
+
+The three products name a council differently, so a match is never guessed from a name or a web address.
+
+| In | Known by |
+|---|---|
+| CivicMAPS Platform | Its own council record |
+| Duress Alarm | Client `id`. The `code` is what people type, and is shown for recognition only |
+| PlateWatch | `council` and `branch`, as in the address of the link |
+
+- **The Platform keeps the match:** for one of its councils, one Duress Alarm client `id` and one PlateWatch council and branch. An operator sets it once, choosing the client from the list in part 1, and confirms it with all names on the screen.
+- The Platform refuses a client, or a council and branch, that is already matched to another council. The match cannot be changed while the state is anything but `not_linked`.
+- Duress Alarm refuses a client that does not exist, and PlateWatch a council or branch that does not exist or is already linked. So a wrong match can fail, but cannot replace another council's link.
+- For the live link, the operator sets the match once. The Platform checks it against the `council` and `branch` that Duress Alarm reports, and refuses a different one.
 
 ## Part 1: Platform to Duress Alarm
 
@@ -144,7 +159,7 @@ Errors use the shape the link already has: `{ "error": "<code>", "message": "…
 
 | Away | What happens |
 |---|---|
-| Platform | Nothing changes in either product: a link stays linked and alarms go on being shared. An unlink already accepted is finished without it. Neither product ever unlinks because the Platform is silent, or because of a date: they hold no date. A licence that ends meanwhile is unlinked when the Platform is back, or with the AWS command |
+| Platform | Nothing changes in either product: a link stays linked and alarms go on being shared. An unlink already accepted is finished without it. Neither product ever unlinks because the Platform is silent. A licence that ends meanwhile: see the owner's choice 1 |
 | Duress Alarm | The Platform shows "not known", never the last state as if it were current. Nothing is queued in the Platform: the operator asks again |
 | PlateWatch | A link stays `linking` and an unlink stays `unlinking`, with `problem` set. Duress Alarm keeps trying until it is done. Nothing new is shared meanwhile |
 
@@ -195,10 +210,34 @@ PlateWatch, then Duress Alarm, then the Platform. Each only on the owner's word.
 
 ## For the owner to choose
 
-Neither changes the calls above.
+1. **What happens when the licence for the link ends.** The Platform holds the date. Where each product has its own licence, it is the earlier of the two.
 
-1. **Licence end date.** The Platform holds it. When it passes, recommended: the Platform reminds the operator, and a person presses Unlink. It does not unlink by itself, because a wrong date would quietly stop dispatch seeing alarms.
+   **A. A person unlinks.** The Platform reminds the operator before and after the date, and the operator presses Unlink. Nothing is added to the calls above. A wrong date does no harm. If nobody acts, or the Platform is down, the link outlives the licence.
+
+   **B. It unlinks by itself.** The Platform sends the date to Duress Alarm, which acts on it, also while the Platform is down. The link ends on time. A wrong or forgotten date stops dispatch seeing new alarms, so B comes with warnings. It adds the section below.
+
 2. **A second sign-in step for operators** (an authenticator code). Recommended: yes, before this goes live for a real client, because an operator can turn off a safety link.
+
+### Only with choice B: the end date
+
+- Each link has `endsOn`, a date such as `2027-06-30`, or null for no end. It also has `endsVersion`, a whole number that the Platform raises by one each time it sends a changed date. Both are in every answer about a link.
+- The Link call also takes `endsOn` and `endsVersion`. A date that has already passed is refused: 409 `licence_ended`.
+- `PUT /api/platform/clients/<id>/link/end` with `{ "linkId", "endsOn", "endsVersion", "operator", "reason" }` changes it, for a renewal or a correction.
+
+| `endsVersion` sent | Answer |
+|---|---|
+| Higher than the one held | 200, saved |
+| The same, with the same date | 200, nothing changes |
+| The same, with another date | 409 `version_conflict` |
+| Lower | 200 with the newer date still held: a late message changes nothing |
+
+- The link ends at the end of that day in Melbourne (`Australia/Melbourne`, so also right when daylight saving changes). Duress Alarm then does exactly what Unlink does: alarms under way finish first. The record of changes says that the licence ended.
+- A date moved earlier, to a day already over, unlinks at once. The Platform asks the operator to confirm that first.
+- Once `unlinking` has begun, a renewal does not turn it back: 409 `unlinking`. Link again when it has finished.
+- A link with null never ends by itself. The live link, and any made with the AWS commands, has null until the Platform sends a date.
+- Warnings: the Platform and the client's administrator page show the date from 30 days before. After it has ended, both say that alarms are no longer shared with PlateWatch.
+- If the Platform cannot deliver a new date, it says so and keeps trying. Until then the old date stands, and the page shows the date that Duress Alarm holds.
+- Tests: each row above; the last second of the day on both sides of a daylight saving change; the Platform away on the day; the server restarted across midnight; an alarm open at the end.
 
 ## Questions for the PlateWatch side
 
